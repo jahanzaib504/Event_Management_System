@@ -1,0 +1,198 @@
+@baseUrl = http://localhost:5330
+@token = replace-with-jwt
+@eventId = 1
+@ticketId = 1
+@registrationId = 1
+@categoryId = 1
+@userId = 1
+
+### Register attendee
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Taylor Attendee",
+  "email": "taylor@example.com",
+  "password": "replace-with-a-strong-password",
+  "phone": "555-0101"
+}
+
+### Login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "taylor@example.com",
+  "password": "replace-with-a-strong-password"
+}
+
+### List categories
+GET {{baseUrl}}/api/categories
+
+### Get category (404 example: use a nonexistent ID)
+GET {{baseUrl}}/api/categories/{{categoryId}}
+
+### Create category (Admin)
+POST {{baseUrl}}/api/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Technology",
+  "description": "Technology events"
+}
+
+### Update category (Admin)
+PUT {{baseUrl}}/api/categories/{{categoryId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Technology and Science",
+  "description": "Technology and science events"
+}
+
+### Delete unused category (Admin)
+DELETE {{baseUrl}}/api/categories/{{categoryId}}
+Authorization: Bearer {{token}}
+
+### Find published events
+GET {{baseUrl}}/api/events?search=conference&categoryId={{categoryId}}&page=1&pageSize=20
+
+### Get a published event
+GET {{baseUrl}}/api/events/{{eventId}}
+
+### List events I can manage (Organizer/Admin)
+GET {{baseUrl}}/api/events/manage
+Authorization: Bearer {{token}}
+
+### Get a managed event (Organizer/Admin)
+GET {{baseUrl}}/api/events/{{eventId}}/manage
+Authorization: Bearer {{token}}
+
+### Create event (Organizer/Admin)
+POST {{baseUrl}}/api/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Community Technology Conference",
+  "description": "A one-day community conference.",
+  "location": "Seattle Convention Center",
+  "categoryId": {{categoryId}},
+  "startTime": "2027-05-10T09:00:00-07:00",
+  "endTime": "2027-05-10T17:00:00-07:00"
+}
+
+### Update event (Organizer/Admin)
+PUT {{baseUrl}}/api/events/{{eventId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Community Technology Conference",
+  "description": "Updated event details.",
+  "location": "Seattle Convention Center",
+  "categoryId": {{categoryId}},
+  "startTime": "2027-05-10T09:00:00-07:00",
+  "endTime": "2027-05-10T17:00:00-07:00"
+}
+
+### Publish event (Organizer/Admin)
+PATCH {{baseUrl}}/api/events/{{eventId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "Published"
+}
+
+### Soft-delete event (Organizer/Admin)
+DELETE {{baseUrl}}/api/events/{{eventId}}
+Authorization: Bearer {{token}}
+
+### List tickets for published event
+GET {{baseUrl}}/api/events/{{eventId}}/tickets
+
+### Add ticket tier (Organizer/Admin)
+POST {{baseUrl}}/api/events/{{eventId}}/tickets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "General Admission",
+  "price": 25.00,
+  "quantityAvailable": 100,
+  "salesStartTime": "2027-01-01T00:00:00Z",
+  "salesEndTime": "2027-05-09T23:59:59Z"
+}
+
+### Update ticket tier (Organizer/Admin)
+PUT {{baseUrl}}/api/events/{{eventId}}/tickets/{{ticketId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "General Admission",
+  "price": 30.00,
+  "quantityAvailable": 90,
+  "salesStartTime": "2027-01-01T00:00:00Z",
+  "salesEndTime": "2027-05-09T23:59:59Z"
+}
+
+### Soft-delete ticket tier (Organizer/Admin)
+DELETE {{baseUrl}}/api/events/{{eventId}}/tickets/{{ticketId}}
+Authorization: Bearer {{token}}
+
+### Reserve tickets (Attendee)
+POST {{baseUrl}}/api/registrations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ticketId": {{ticketId}},
+  "quantity": 2
+}
+
+### List my registrations
+GET {{baseUrl}}/api/registrations/mine
+Authorization: Bearer {{token}}
+
+### List all registrations (Admin)
+GET {{baseUrl}}/api/registrations
+Authorization: Bearer {{token}}
+
+### Get registration (404 example: use a nonexistent ID)
+GET {{baseUrl}}/api/registrations/{{registrationId}}
+Authorization: Bearer {{token}}
+
+### Cancel registration and release ticket inventory
+POST {{baseUrl}}/api/registrations/{{registrationId}}/cancel
+Authorization: Bearer {{token}}
+
+### Get my user profile
+GET {{baseUrl}}/api/users/me
+Authorization: Bearer {{token}}
+
+### Update my user profile
+PUT {{baseUrl}}/api/users/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Taylor Attendee",
+  "phone": "555-0123"
+}
+
+### List users (Admin)
+GET {{baseUrl}}/api/users
+Authorization: Bearer {{token}}
+
+### Assign a user role (Admin)
+PATCH {{baseUrl}}/api/users/{{userId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "Organizer"
+}
