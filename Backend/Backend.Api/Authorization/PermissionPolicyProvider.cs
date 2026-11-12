@@ -16,7 +16,7 @@ public class PermissionPolicyProvider(IOptions<AuthorizationOptions> options)
         }
 
         // Otherwise create a new policy and return
-        if (policyName.StartsWith("Permissions.", StringComparison.OrdinalIgnoreCase))
+        if (policyName.Contains(":"))
         {
             return new AuthorizationPolicyBuilder()
                 .AddRequirements(new PermissionRequirement(policyName))

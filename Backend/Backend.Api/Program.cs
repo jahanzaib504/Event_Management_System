@@ -15,6 +15,7 @@ using Backend.Domain.Models;
 using System.Reflection;
 using System.Text;
 using Backend.Api.Extensions;
+using Backend.Api.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -126,7 +127,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-
+await app.SeedPermissionsAsync();
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseCors("AllowReactApp");

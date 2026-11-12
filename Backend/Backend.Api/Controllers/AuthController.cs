@@ -9,7 +9,7 @@ namespace Backend.Api.Controllers;
 [Route("api/auth")]
 public sealed class AuthController(IAuthService authService) : ControllerBase
 {
-    /// <summary>Creates an attendee account and returns a bearer token.</summary>
+    
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponseDto>> Register(
         AuthRegisterRequestDto request,
@@ -19,7 +19,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return Created("/api/users/me", response);
     }
 
-    /// <summary>Authenticates an account and returns a bearer token.</summary>
+    
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponseDto>> Login(
         AuthLoginRequestDto request,

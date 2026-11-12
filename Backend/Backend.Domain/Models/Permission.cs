@@ -9,8 +9,6 @@ public partial class Permission
 
     public string Name { get; set; } = null!;
 
-    public string Module { get; set; } = null!;
-
     public string? Description { get; set; }
 
     public DateTime CreatedAt { get; set; }

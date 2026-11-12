@@ -80,7 +80,6 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.Description).HasMaxLength(250);
-            entity.Property(e => e.Module).HasMaxLength(50);
             entity.Property(e => e.Name).HasMaxLength(100);
         });
 
