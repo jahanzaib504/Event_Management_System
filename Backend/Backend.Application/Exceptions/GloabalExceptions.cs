@@ -28,6 +28,11 @@ public class UnauthorizedException : CustomException
     public UnauthorizedException(string message) : base(message, 401) { }
 }
 
+public class ForbiddenException : CustomException
+{
+    public ForbiddenException(string message) : base(message, 403) { }
+}
+
 public class BadRequestException : CustomException
 {
     public BadRequestException(string message) : base(message, 400) { }

@@ -63,11 +63,11 @@ GET {{baseUrl}}/api/events?search=conference&categoryId={{categoryId}}&page=1&pa
 GET {{baseUrl}}/api/events/{{eventId}}
 
 ### List events I can manage (Organizer/Admin)
-GET {{baseUrl}}/api/events/manage
+GET {{baseUrl}}/api/events/managed
 Authorization: Bearer {{token}}
 
 ### Get a managed event (Organizer/Admin)
-GET {{baseUrl}}/api/events/{{eventId}}/manage
+GET {{baseUrl}}/api/events/{{eventId}}/managed
 Authorization: Bearer {{token}}
 
 ### Create event (Organizer/Admin)
@@ -127,6 +127,10 @@ Content-Type: application/json
   "salesEndTime": "2027-05-09T23:59:59Z"
 }
 
+### Get a managed ticket tier (Organizer/Admin)
+GET {{baseUrl}}/api/events/{{eventId}}/tickets/{{ticketId}}
+Authorization: Bearer {{token}}
+
 ### Update ticket tier (Organizer/Admin)
 PUT {{baseUrl}}/api/events/{{eventId}}/tickets/{{ticketId}}
 Authorization: Bearer {{token}}
@@ -168,6 +172,10 @@ Authorization: Bearer {{token}}
 
 ### Cancel registration and release ticket inventory
 POST {{baseUrl}}/api/registrations/{{registrationId}}/cancel
+Authorization: Bearer {{token}}
+
+### Cancel registration with DELETE
+DELETE {{baseUrl}}/api/registrations/{{registrationId}}
 Authorization: Bearer {{token}}
 
 ### Get my user profile

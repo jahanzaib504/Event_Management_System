@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Backend.Application.Dtos.Auth;
 
-/// <summary>Credentials and profile details for creating an attendee account.</summary>
 public sealed record AuthRegisterRequestDto
 {
     [Required, StringLength(100, MinimumLength = 1)]

@@ -1,6 +1,7 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Backend.Application.Dtos.User;
 
-/// <summary>Public user profile; never includes password or credential data.</summary>
 public sealed record UserResponseDto(
     int Id,
     string FullName,
@@ -8,19 +9,17 @@ public sealed record UserResponseDto(
     string? Phone,
     DateTimeOffset CreatedAt);
 
-/// <summary>Fields a user may change on their own profile.</summary>
 public sealed record UpdateUserProfileRequest
 {
-    /// <summary>Display name.</summary>
+    [Required, StringLength(100, MinimumLength = 1)]
     public required string FullName { get; init; }
 
-    /// <summary>Optional phone number.</summary>
+    [StringLength(20)]
     public string? Phone { get; init; }
 }
 
-/// <summary>Administrator request to assign an existing role.</summary>
 public sealed record UpdateUserRoleRequest
 {
-    /// <summary>Name of an existing role: Admin, Organizer, or Attendee.</summary>
+    [Required, StringLength(50, MinimumLength = 1)]
     public required string Role { get; init; }
 }

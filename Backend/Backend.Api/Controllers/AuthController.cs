@@ -1,16 +1,22 @@
+using Backend.Api.Documentation;
+using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.Auth;
 using Backend.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Api.Controllers;
 
-/// <summary>Account registration and token authentication.</summary>
 [ApiController]
 [Route("api/auth")]
+[Produces("application/json")]
 public sealed class AuthController(IAuthService authService) : ControllerBase
 {
-    
     [HttpPost("register")]
+    [ApiOperation("Register an account", "Creates an attendee account and returns an authentication token.")]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AuthResponseDto>> Register(
         AuthRegisterRequestDto request,
         CancellationToken cancellationToken)
@@ -19,8 +25,12 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return Created("/api/users/me", response);
     }
 
-    
     [HttpPost("login")]
+    [ApiOperation("Log in", "Authenticates an account and returns an authentication token.")]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<AuthResponseDto>> Login(
         AuthLoginRequestDto request,
         CancellationToken cancellationToken) =>

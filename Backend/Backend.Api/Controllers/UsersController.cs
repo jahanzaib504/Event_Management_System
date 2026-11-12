@@ -1,3 +1,5 @@
+using Backend.Api.Documentation;
+using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.User;
 using Backend.Application.Exceptions;
 using Backend.Application.Interfaces;
@@ -6,7 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Api.Controllers;
 
-/// <summary>Signed-in user profile and administrator account management.</summary>
 [ApiController]
 [Authorize]
 [Route("api/users")]
@@ -15,35 +16,51 @@ public sealed class UsersController(
     IUserService userService,
     ICurrentUserService currentUser) : ControllerBase
 {
-    /// <summary>Gets the signed-in user's profile.</summary>
     [HttpGet("me")]
-    [ProducesResponseType<UserResponseDto>(StatusCodes.Status200OK)]
+    [ApiOperation("Get my profile", "Returns the signed-in user's profile.")]
+    [ProducesResponseType(typeof(UserResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<UserResponseDto>> GetMe(CancellationToken cancellationToken) =>
         Ok(await userService.GetByIdAsync(RequireUserId(), cancellationToken));
 
-    /// <summary>Updates the signed-in user's name and phone number.</summary>
     [HttpPut("me")]
-    [ProducesResponseType<UserResponseDto>(StatusCodes.Status200OK)]
+    [ApiOperation("Update my profile", "Updates the signed-in user's name and phone number.")]
+    [ProducesResponseType(typeof(UserResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<UserResponseDto>> UpdateMe(
         UpdateUserProfileRequest request,
         CancellationToken cancellationToken) =>
         Ok(await userService.UpdateProfileAsync(RequireUserId(), request, cancellationToken));
 
-    /// <summary>Lists user accounts. Requires the Admin role.</summary>
-    [Authorize(Roles = "Admin")]
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<UserResponseDto>>(StatusCodes.Status200OK)]
+    [Authorize(Roles = "Admin")]
+    [ApiOperation("List users", "Returns user profiles. Requires the Admin role.")]
+    [ProducesResponseType(typeof(IReadOnlyList<UserResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<IReadOnlyList<UserResponseDto>>> GetAll(CancellationToken cancellationToken) =>
         Ok(await userService.GetAllAsync(cancellationToken));
 
-    // // <summary>Assigns an existing role to a user. Requires the Admin role.</summary>
-    // [Authorize(Roles = "Admin")]
-    // [HttpPatch("{id:int}/role")]
-    // public async Task<ActionResult<UserResponseDto>> UpdateRole(
-    //     int id,
-    //     UpdateUserRoleRequest request,
-    //     CancellationToken cancellationToken) =>
-    //     Ok(await userService.UpdateRoleAsync(id, request.Role, cancellationToken));
+    [HttpPatch("{id:int}/role")]
+    [Authorize(Roles = "Admin")]
+    [ApiOperation("Assign a user role", "Replaces a user's role with an existing role. Requires the Admin role.")]
+    [ProducesResponseType(typeof(UserResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<UserResponseDto>> UpdateRole(
+        int id,
+        UpdateUserRoleRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await userService.UpdateRoleAsync(id, request, RequireUserId(), cancellationToken));
 
     private int RequireUserId() => currentUser.GetCurrentUserId()
         ?? throw new UnauthorizedException("The authenticated user identifier is missing.");

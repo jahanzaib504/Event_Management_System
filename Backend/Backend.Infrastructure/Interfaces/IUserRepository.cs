@@ -23,4 +23,5 @@ public interface IUserRepository
 
     Task<bool> Exists(string email, CancellationToken cancellationToken = default);
     Task<Role?> GetRoleByNameAsync(string name, CancellationToken cancellationToken = default);
+    Task<bool> AssignRoleAsync(int userId, int roleId, int assignedBy, CancellationToken cancellationToken = default);
 }

@@ -18,13 +18,15 @@ public class CategoryRepository : ICategoryRepository
     public async Task<Category?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         return await _context.Categories
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(c => c.Id == id && !c.IsDeleted, cancellationToken);
     }
 
     public async Task<IEnumerable<Category>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _context.Categories
             .AsNoTracking()
+            .Where(c => !c.IsDeleted)
+            .OrderBy(c => c.Name)
             .ToListAsync(cancellationToken);
     }
 

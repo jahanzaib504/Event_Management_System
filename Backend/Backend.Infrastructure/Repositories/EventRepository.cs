@@ -35,6 +35,7 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
             .AsNoTracking()
             .Include(e => e.Category)
             .Include(e => e.Organizer)
+            .Include(e => e.Tickets)
             .Where(e => e.IsActive && !e.IsDeleted)
             .OrderBy(e => e.StartTime)
             .ToListAsync(cancellationToken);
@@ -47,12 +48,16 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
         int? organizerId = null,
         string? status = null,
         string? searchTerm = null,
+        DateTime? startTimeFrom = null,
+        DateTime? startTimeTo = null,
+        bool activeOnly = false,
         CancellationToken cancellationToken = default)
     {
         var query = db.Events
             .AsNoTracking()
             .Include(e => e.Category)
             .Include(e => e.Organizer)
+            .Include(e => e.Tickets)
             .Where(e => !e.IsDeleted);
 
         if (categoryId.HasValue)
@@ -78,6 +83,21 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
                                      e.Location.ToLower().Contains(term));
         }
 
+        if (startTimeFrom.HasValue)
+        {
+            query = query.Where(e => e.StartTime >= startTimeFrom.Value);
+        }
+
+        if (startTimeTo.HasValue)
+        {
+            query = query.Where(e => e.StartTime <= startTimeTo.Value);
+        }
+
+        if (activeOnly)
+        {
+            query = query.Where(e => e.IsActive);
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
@@ -94,6 +114,8 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
         return await db.Events
             .AsNoTracking()
             .Include(e => e.Category)
+            .Include(e => e.Organizer)
+            .Include(e => e.Tickets)
             .Where(e => e.OrganizerId == organizerId && !e.IsDeleted)
             .OrderByDescending(e => e.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -141,7 +163,11 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
 
         await db.Events.AddAsync(@event, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return @event;
+        return await db.Events
+            .Include(item => item.Category)
+            .Include(item => item.Organizer)
+            .Include(item => item.Tickets)
+            .SingleAsync(item => item.Id == @event.Id, cancellationToken);
     }
 
     public async Task UpdateAsync(Event @event, CancellationToken cancellationToken = default)

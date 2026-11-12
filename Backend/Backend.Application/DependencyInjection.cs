@@ -16,6 +16,7 @@ namespace Backend.Application
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<ITokenService, TokenService>();
+            services.AddScoped<IEventManagementService, EventManagementService>();
             
             
             return services;

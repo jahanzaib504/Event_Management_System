@@ -11,6 +11,7 @@ public interface IRegistrationRepository
     // Read Operations
     Task<Registration?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<Registration?> GetByIdWithDetailsAsync(int id, CancellationToken cancellationToken = default);
+    Task<IEnumerable<Registration>> GetAllAsync(CancellationToken cancellationToken = default);
     
     // Collection Read Operations (User & Event Scopes)
     Task<IEnumerable<Registration>> GetByUserIdAsync(int userId, CancellationToken cancellationToken = default);

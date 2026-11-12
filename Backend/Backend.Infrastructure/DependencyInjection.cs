@@ -2,6 +2,7 @@
 using Backend.Infrastructure.Data;
 using Backend.Infrastructure.Interfaces;
 using Backend.Infrastructure.Repositories;
+using Backend.Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,9 @@ namespace Backend.Infrastructure
 
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IEventRepository, EventRepository>();
+            services.AddScoped<ICategoryRepository, CategoryRepository>();
+            services.AddScoped<ITicketRepository, TicketRepository>();
+            services.AddScoped<IRegistrationRepository, RegistrationRepository>();
             return services;
         }
 

@@ -29,6 +29,17 @@ public sealed class RegistrationRepository(AppDbContext db) : IRegistrationRepos
             .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, cancellationToken);
     }
 
+    public async Task<IEnumerable<Registration>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        return await db.Registrations
+            .AsNoTracking()
+            .Include(r => r.Ticket)
+                .ThenInclude(t => t.Event)
+            .Where(r => !r.IsDeleted)
+            .OrderByDescending(r => r.RegistrationDate)
+            .ToListAsync(cancellationToken);
+    }
+
     // Collection Read Operations
     public async Task<IEnumerable<Registration>> GetByUserIdAsync(int userId, CancellationToken cancellationToken = default)
     {
@@ -192,6 +203,7 @@ public sealed class RegistrationRepository(AppDbContext db) : IRegistrationRepos
             .Where(r => r.Id == id && !r.IsDeleted)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, status)
+                .SetProperty(r => r.IsActive, !string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase))
                 .SetProperty(r => r.UpdatedBy, updatedByUserId)
                 .SetProperty(r => r.UpdatedAt, DateTime.UtcNow), cancellationToken);
 

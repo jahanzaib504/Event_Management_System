@@ -20,6 +20,7 @@ public interface IEventManagementService
     Task DeleteEventAsync(int id, int userId, bool isAdmin, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<TicketResponse>> GetPublishedTicketsAsync(int eventId, CancellationToken cancellationToken);
+    Task<TicketResponse> GetManagedTicketAsync(int eventId, int ticketId, int userId, bool isAdmin, CancellationToken cancellationToken);
     Task<TicketResponse> CreateTicketAsync(int eventId, TicketUpsertRequest request, int userId, bool isAdmin, CancellationToken cancellationToken);
     Task<TicketResponse> UpdateTicketAsync(int eventId, int ticketId, TicketUpsertRequest request, int userId, bool isAdmin, CancellationToken cancellationToken);
     Task DeleteTicketAsync(int eventId, int ticketId, int userId, bool isAdmin, CancellationToken cancellationToken);

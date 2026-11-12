@@ -19,6 +19,9 @@ public interface IEventRepository
         int? organizerId = null,
         string? status = null,
         string? searchTerm = null,
+        DateTime? startTimeFrom = null,
+        DateTime? startTimeTo = null,
+        bool activeOnly = false,
         CancellationToken cancellationToken = default);
 
     Task<IEnumerable<Event>> GetByOrganizerIdAsync(int organizerId, CancellationToken cancellationToken = default);

@@ -17,7 +17,9 @@ namespace Backend.Application.Services;
 public class TokenService(AppDbContext db, IConfiguration config) : ITokenService
 {
     
-    public async Task<(string, DateTime, string, List<string>)> CreateToken(User user)
+    public async Task<(string, DateTime, string, List<string>)> CreateToken(
+        User user,
+        CancellationToken cancellationToken)
     {
         var jwtSettings = config.GetSection("JwtSettings");
         var secretKey = Encoding.UTF8.GetBytes(jwtSettings["Secret"]!);
@@ -40,11 +42,24 @@ public class TokenService(AppDbContext db, IConfiguration config) : ITokenServic
             .SelectMany(ur => ur.Role.RolePermissions)
             .Select(rp => rp.Permission.Name)
             .Distinct()
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         foreach (var p in permissions)
         {
             claims.Add(new Claim("permission", p));
+        }
+
+        var roles = await db.UserRoles
+            .AsNoTracking()
+            .Where(userRole => userRole.UserId == user.Id &&
+                               userRole.Role.IsActive &&
+                               !userRole.Role.IsDeleted)
+            .Select(userRole => userRole.Role.Name)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        foreach (var role in roles)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
         }
 
         var key = new SymmetricSecurityKey(secretKey);
@@ -57,9 +72,6 @@ public class TokenService(AppDbContext db, IConfiguration config) : ITokenServic
             expires: expiresAt,
             signingCredentials: creds
         );
-        if(permissions == null)
-        permissions = new List<string>();
-        
         return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt, "", permissions);
 
     }

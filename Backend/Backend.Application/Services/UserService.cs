@@ -37,6 +37,24 @@ public sealed class UserService(IUserRepository repository) : IUserService
         return ToResponse(user);
     }
 
+    public async Task<UserResponseDto> UpdateRoleAsync(
+        int userId,
+        UpdateUserRoleRequest request,
+        int assignedBy,
+        CancellationToken cancellationToken)
+    {
+        var user = await repository.GetByIdAsync(userId, cancellationToken);
+        if (user is null || user.IsDeleted || !user.IsActive)
+            throw new NotFoundException("User was not found.");
+
+        var role = await repository.GetRoleByNameAsync(request.Role.Trim(), cancellationToken)
+            ?? throw new BadRequestException("The requested role does not exist.");
+        if (!await repository.AssignRoleAsync(userId, role.Id, assignedBy, cancellationToken))
+            throw new NotFoundException("User was not found.");
+
+        return ToResponse(user);
+    }
+
 
 
     private static UserResponseDto ToResponse(Backend.Domain.Models.User user) =>

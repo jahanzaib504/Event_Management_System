@@ -21,12 +21,16 @@ public class UserRepository: IUserRepository
 
     public async Task<User?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        return await _context.Users.Include(u => u.UserRoles).SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        return await _context.Users
+            .Include(u => u.UserRoles)
+            .SingleOrDefaultAsync(u => u.Id == id && !u.IsDeleted, cancellationToken);
     }
 
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-        return await _context.Users.Include(u => u.UserRoles).SingleOrDefaultAsync(u => u.Email == email, cancellationToken);
+        return await _context.Users
+            .Include(u => u.UserRoles)
+            .SingleOrDefaultAsync(u => u.Email == email && !u.IsDeleted, cancellationToken);
     }
 
     public async Task<User> CreateAsync(User user, CancellationToken cancellationToken = default)
@@ -34,7 +38,9 @@ public class UserRepository: IUserRepository
         await _context.Users.AddAsync(user, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
-        return await _context.Users.Include(u => u.UserRoles).SingleAsync(u => u.Id == user.Id, cancellationToken);
+        return await _context.Users
+            .Include(u => u.UserRoles)
+            .SingleAsync(u => u.Id == user.Id, cancellationToken);
     }
 
     public async Task<User> UpdateAsync(User user, CancellationToken cancellationToken = default)
@@ -52,7 +58,9 @@ public class UserRepository: IUserRepository
         existingUser.IsDeleted = false;
         await _context.SaveChangesAsync(cancellationToken);
 
-        return await _context.Users.Include(u => u.UserRoles).SingleAsync(u => u.Id == user.Id, cancellationToken);
+        return await _context.Users
+            .Include(u => u.UserRoles)
+            .SingleAsync(u => u.Id == user.Id, cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
@@ -78,4 +86,30 @@ public class UserRepository: IUserRepository
 
     public Task<Role?> GetRoleByNameAsync(string name, CancellationToken cancellationToken = default) =>
         _context.Roles.SingleOrDefaultAsync(role => role.Name == name && role.IsActive && !role.IsDeleted, cancellationToken);
+
+    public async Task<bool> AssignRoleAsync(
+        int userId,
+        int roleId,
+        int assignedBy,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _context.Users
+            .Include(item => item.UserRoles)
+            .SingleOrDefaultAsync(item => item.Id == userId && !item.IsDeleted, cancellationToken);
+        if (user is null)
+            return false;
+
+        _context.UserRoles.RemoveRange(user.UserRoles);
+        user.UserRoles.Clear();
+        user.UserRoles.Add(new UserRole
+        {
+            UserId = userId,
+            RoleId = roleId,
+            AssignedBy = assignedBy,
+            AssignedAt = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }
