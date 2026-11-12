@@ -7,6 +7,8 @@ namespace Backend.Application.Dtos.Auth;
 public sealed record AuthResponseDto(
     string Token,
     DateTimeOffset ExpiresAt,
+    string RefreshToken,
+    List<string> permissions,
     UserResponseDto User);
 
 /// <summary>Credentials used to authenticate an existing account.</summary>

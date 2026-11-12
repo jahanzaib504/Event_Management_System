@@ -14,6 +14,7 @@ using Microsoft.OpenApi;
 using Backend.Domain.Models;
 using System.Reflection;
 using System.Text;
+using Backend.Api.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -115,6 +116,7 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+builder.Services.AddCustomRbac();
 
 
 var app = builder.Build();

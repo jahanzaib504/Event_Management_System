@@ -36,16 +36,14 @@ public sealed class UsersController(
     public async Task<ActionResult<IReadOnlyList<UserResponseDto>>> GetAll(CancellationToken cancellationToken) =>
         Ok(await userService.GetAllAsync(cancellationToken));
 
-    /// <summary>Assigns an existing role to a user. Requires the Admin role.</summary>
-    [Authorize(Roles = "Admin")]
-    [HttpPatch("{id:int}/role")]
-    [ProducesResponseType<UserResponseDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<UserResponseDto>> UpdateRole(
-        int id,
-        UpdateUserRoleRequest request,
-        CancellationToken cancellationToken) =>
-        Ok(await userService.UpdateRoleAsync(id, request.Role, cancellationToken));
+    // // <summary>Assigns an existing role to a user. Requires the Admin role.</summary>
+    // [Authorize(Roles = "Admin")]
+    // [HttpPatch("{id:int}/role")]
+    // public async Task<ActionResult<UserResponseDto>> UpdateRole(
+    //     int id,
+    //     UpdateUserRoleRequest request,
+    //     CancellationToken cancellationToken) =>
+    //     Ok(await userService.UpdateRoleAsync(id, request.Role, cancellationToken));
 
     private int RequireUserId() => currentUser.GetCurrentUserId()
         ?? throw new UnauthorizedException("The authenticated user identifier is missing.");

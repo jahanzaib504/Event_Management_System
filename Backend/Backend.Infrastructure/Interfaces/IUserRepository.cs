@@ -22,4 +22,5 @@ public interface IUserRepository
     Task<IEnumerable<User>> GetAllAsync(CancellationToken cancellationToken = default);
 
     Task<bool> Exists(string email, CancellationToken cancellationToken = default);
+    Task<Role?> GetRoleByNameAsync(string name, CancellationToken cancellationToken = default);
 }

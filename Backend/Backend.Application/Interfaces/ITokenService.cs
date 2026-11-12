@@ -9,5 +9,5 @@ namespace Backend.Application.Interfaces;
 
 public interface ITokenService
 {
-    (string Token, DateTime ExpiresAt) CreateToken(User user);
+    Task<(string Token, DateTime ExpiresAt, string RefreshToken, List<string> permissions)> CreateToken(User user);
 }

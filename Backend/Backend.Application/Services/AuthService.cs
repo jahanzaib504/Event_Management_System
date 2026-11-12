@@ -12,63 +12,57 @@ namespace Backend.Application.Services;
 
 public sealed class AuthService(
     IUserRepository userRepository,
-    AppDbContext dbContext,
     IPasswordHasher<User> passwordHasher,
     ITokenService tokenService) : IAuthService
 {
     public async Task<AuthResponseDto> RegisterUserAsync(
-        AuthRegisterRequestDto request,
+        AuthRegisterRequestDto dto,
         CancellationToken cancellationToken)
     {
-        var email = request.Email.Trim();
+        var email = dto.Email.Trim();
         if (await userRepository.Exists(email, cancellationToken))
             throw new ConflictException("An account with this email already exists.");
-
-        var attendeeRole = await dbContext.Roles
-            .SingleOrDefaultAsync(role => role.Name == "Attendee" && role.IsActive && !role.IsDeleted, cancellationToken);
-        if (attendeeRole is null)
-            throw new InvalidOperationException("The Attendee role is not configured.");
-
+        
         var user = new User
         {
-            FullName = request.FullName.Trim(),
+            FullName = dto.FullName.Trim(),
             Email = email,
-            Phone = request.Phone?.Trim(),
-            RoleId = attendeeRole.Id,
-            Role = attendeeRole,
-            IsActive = true,
+            Phone = dto.Phone?.Trim(),
+            IsActive = true, 
             IsDeleted = false
         };
-        user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+        user.PasswordHash = passwordHasher.HashPassword(user, dto.Password);
         user = await userRepository.CreateAsync(user, cancellationToken);
-        return CreateAuthResponse(user);
+        return await CreateAuthResponse(user);
     }
 
     public async Task<AuthResponseDto> LoginAsync(
-        AuthLoginRequestDto request,
+        AuthLoginRequestDto dto,
         CancellationToken cancellationToken)
     {
-        var user = await userRepository.GetByEmailAsync(request.Email.Trim(), cancellationToken);
-        if (user is null || user.IsDeleted || !user.IsActive ||
-            user.Role is null || user.Role.IsDeleted || !user.Role.IsActive ||
-            passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
-            throw new UnauthorizedException("Email or password is incorrect.");
+        var user = await userRepository.GetByEmailAsync(dto.Email.Trim(), cancellationToken);
+        if(user == null)
+            throw new ConflictException("Incorrect email or password");
 
-        return CreateAuthResponse(user);
+        var isPasswordMatch = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Success;
+
+        if(!isPasswordMatch)
+            throw new ConflictException("Incorrect email or password");
+
+        return await CreateAuthResponse(user);
     }
 
-    private AuthResponseDto CreateAuthResponse(User user)
+    private async Task<AuthResponseDto> CreateAuthResponse(User user)
     {
-        var (token, expiresAt) = tokenService.CreateToken(user);
-        var role = user.Role?.Name ?? "Attendee";
+        var (token, expiresAt, refreshToken, permissions) = await tokenService.CreateToken(user);
         var profile = new UserResponseDto(
             user.Id,
             user.FullName,
             user.Email,
             user.Phone,
-            role,
             ToUtcOffset(user.CreatedAt));
-        return new AuthResponseDto(token, new DateTimeOffset(DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc)), profile);
+
+        return new AuthResponseDto(token, new DateTimeOffset(DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc)), refreshToken, permissions, profile);
     }
 
     private static DateTimeOffset ToUtcOffset(DateTime value) =>

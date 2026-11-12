@@ -6,7 +6,6 @@ public sealed record UserResponseDto(
     string FullName,
     string Email,
     string? Phone,
-    string Role,
     DateTimeOffset CreatedAt);
 
 /// <summary>Fields a user may change on their own profile.</summary>

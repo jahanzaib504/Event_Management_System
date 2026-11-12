@@ -7,5 +7,5 @@ public interface IUserService
     Task<UserResponseDto> GetByIdAsync(int userId, CancellationToken cancellationToken);
     Task<IReadOnlyList<UserResponseDto>> GetAllAsync(CancellationToken cancellationToken);
     Task<UserResponseDto> UpdateProfileAsync(int userId, UpdateUserProfileRequest request, CancellationToken cancellationToken);
-    Task<UserResponseDto> UpdateRoleAsync(int userId, string roleName, CancellationToken cancellationToken);
+    
 }

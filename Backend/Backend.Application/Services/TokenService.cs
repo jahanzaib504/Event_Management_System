@@ -1,5 +1,7 @@
 ﻿using Backend.Application.Interfaces;
 using Backend.Domain.Models;
+using Backend.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System;
@@ -12,28 +14,39 @@ using System.Threading.Tasks;
 
 namespace Backend.Application.Services;
 
-public class TokenService: ITokenService
+public class TokenService(AppDbContext db, IConfiguration config) : ITokenService
 {
-    private readonly IConfiguration _config;
-    public TokenService(IConfiguration config)
+    
+    public async Task<(string, DateTime, string, List<string>)> CreateToken(User user)
     {
-        _config = config;
-    }
-    public (string, DateTime) CreateToken(User user)
-    {
-        var jwtSettings = _config.GetSection("JwtSettings");
+        var jwtSettings = config.GetSection("JwtSettings");
         var secretKey = Encoding.UTF8.GetBytes(jwtSettings["Secret"]!);
 
-        var claims = new[]
+
+
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.FullName),
             new Claim(ClaimTypes.Email, user.Email),
-            new Claim(ClaimTypes.Role, user.Role?.Name ?? "Attendee"),
-            new Claim("role_id", user.RoleId?.ToString() ?? string.Empty),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        // Fetch the permissions user has
+        var permissions = await db.UserRoles
+            .AsNoTracking()
+            .Where(ur => ur.UserId == user.Id)
+            .SelectMany(ur => ur.Role.RolePermissions)
+            .Select(rp => rp.Permission.Name)
+            .Distinct()
+            .ToListAsync();
+
+        foreach (var p in permissions)
+        {
+            claims.Add(new Claim("permission", p));
+        }
+
         var key = new SymmetricSecurityKey(secretKey);
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var expiresAt = DateTime.UtcNow.AddMinutes(double.Parse(jwtSettings["ExpirationInMinutes"]!));
@@ -44,8 +57,10 @@ public class TokenService: ITokenService
             expires: expiresAt,
             signingCredentials: creds
         );
-
-        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
+        if(permissions == null)
+        permissions = new List<string>();
+        
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt, "", permissions);
 
     }
 }
