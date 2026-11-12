@@ -1,3 +1,4 @@
+using Backend.Api.Authorization;
 using Backend.Api.Documentation;
 using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.Events;
@@ -5,9 +6,10 @@ using Backend.Application.Exceptions;
 using Backend.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Backend.Api.Controllers;
-
+// All task related to registrations can only be performed by an authorized user
 [ApiController]
 [Authorize]
 [Route("api/registrations")]
@@ -17,6 +19,7 @@ public sealed class RegistrationsController(
     ICurrentUserService current) : ControllerBase
 {
     [HttpPost]
+    [HasPermission(Permissions.Registrations.Create)]
     [ApiOperation("Create a registration", "Reserves the requested quantity of tickets for the signed-in attendee.")]
     [ProducesResponseType(typeof(RegistrationResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -32,7 +35,7 @@ public sealed class RegistrationsController(
         return CreatedAtAction(nameof(Get), new { id = registration.Id }, registration);
     }
 
-    [HttpGet("mine")]
+    [HttpGet("mine"), HasPermission(Permissions.Registrations.ViewOwn)]
     [ApiOperation("List my registrations", "Returns registrations belonging to the signed-in attendee.")]
     [ProducesResponseType(typeof(IReadOnlyList<RegistrationResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -42,7 +45,7 @@ public sealed class RegistrationsController(
         Ok(await service.GetMyRegistrationsAsync(RequireUserId(), cancellationToken));
 
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [HasPermission(Permissions.Registrations.View)]
     [ApiOperation("List all registrations", "Returns all non-deleted registrations. Requires the Admin role.")]
     [ProducesResponseType(typeof(IReadOnlyList<RegistrationResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -52,7 +55,7 @@ public sealed class RegistrationsController(
         CancellationToken cancellationToken) =>
         Ok(await service.GetAllRegistrationsAsync(cancellationToken));
 
-    [HttpGet("{id:int}")]
+    [HttpGet("{id:int}"), HasPermission(Permissions.Registrations.ViewOwn)]
     [ApiOperation("Get a registration", "Returns a registration owned by the signed-in attendee or an administrator.")]
     [ProducesResponseType(typeof(RegistrationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -78,7 +81,7 @@ public sealed class RegistrationsController(
         return NoContent();
     }
 
-    [HttpPost("{id:int}/cancel")]
+    [HttpPost("{id:int}/cancel"), HasPermission(Permissions.Registrations.UpdateOwn)]
     [ApiOperation("Cancel a registration", "Cancels a registration and releases its reserved ticket inventory.")]
     [ProducesResponseType(typeof(RegistrationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]

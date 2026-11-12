@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace Backend.Application.Services;
 
-public class CurrentUserService: ICurrentUserService
+public class CurrentUserService : ICurrentUserService
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
 
@@ -63,5 +63,13 @@ public class CurrentUserService: ICurrentUserService
             return roleId;
         }
         return null;
+    }
+    public bool HasPermission(string permission)
+    {
+        var permissions = _httpContextAccessor.HttpContext?
+            .User.FindAll("permission")
+            .Select(c => c.Value);
+
+        return permissions?.Contains(permission, StringComparer.OrdinalIgnoreCase) ?? false;
     }
 }
