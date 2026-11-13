@@ -1,4 +1,4 @@
-﻿using Backend.Api.Authorization;
+using Backend.Application.Authorization;
 using Backend.Domain.Models;
 using Backend.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;

@@ -1,4 +1,6 @@
+using Backend.Api.Authorization;
 using Backend.Api.Documentation;
+using Backend.Application.Authorization;
 using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.Events;
 using Backend.Application.Exceptions;
@@ -12,8 +14,8 @@ namespace Backend.Api.Controllers;
 [Route("api/events")]
 [Produces("application/json")]
 public sealed class EventsController(
-    IEventManagementService service,
-    ICurrentUserService current) : ControllerBase
+    IEventService service,
+    ITicketService ticketService) : ControllerBase
 {
     [HttpGet]
     [ApiOperation("Browse published events", "Searches and filters published events with paging.")]
@@ -47,21 +49,21 @@ public sealed class EventsController(
     public async Task<ActionResult<IReadOnlyList<TicketResponse>>> Tickets(
         int id,
         CancellationToken cancellationToken) =>
-        Ok(await service.GetPublishedTicketsAsync(id, cancellationToken));
+        Ok(await ticketService.GetPublishedTicketsAsync(id, cancellationToken));
 
     [HttpGet("managed")]
-    [Authorize(Roles = "Organizer,Admin")]
-    [ApiOperation("List managed events", "Lists events owned by the signed-in organizer or all active events for an administrator.")]
+    [HasPermission(Permissions.Events.ViewOwn)]
+    [ApiOperation("List managed events", "Lists events owned by the signed-in organizer, or all active events for a caller with the all-events view permission.")]
     [ProducesResponseType(typeof(IReadOnlyList<EventResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<IReadOnlyList<EventResponse>>> Managed(CancellationToken cancellationToken) =>
-        Ok(await service.GetManagedEventsAsync(RequireUserId(), IsAdmin, cancellationToken));
+        Ok(await service.GetManagedEventsAsync( cancellationToken));
 
     [HttpGet("{id:int}/managed")]
-    [Authorize(Roles = "Organizer,Admin")]
-    [ApiOperation("Get a managed event", "Returns event details when the signed-in organizer owns the event or is an administrator.")]
+    [HasPermission(Permissions.Events.ViewOwn)]
+    [ApiOperation("Get a managed event", "Returns event details when the signed-in organizer owns the event or the caller has the all-events view permission.")]
     [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
@@ -70,10 +72,10 @@ public sealed class EventsController(
     public async Task<ActionResult<EventResponse>> ManagedDetail(
         int id,
         CancellationToken cancellationToken) =>
-        Ok(await service.GetManagedEventAsync(id, RequireUserId(), IsAdmin, cancellationToken));
+        Ok(await service.GetManagedEventAsync(id, cancellationToken));
 
     [HttpPost]
-    [Authorize(Roles = "Organizer,Admin")]
+    [HasPermission(Permissions.Events.Create)]
     [ApiOperation("Create an event", "Creates a draft event for the signed-in organizer.")]
     [ProducesResponseType(typeof(EventResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -86,12 +88,12 @@ public sealed class EventsController(
         EventUpsertRequest request,
         CancellationToken cancellationToken)
     {
-        var created = await service.CreateEventAsync(request, RequireUserId(), cancellationToken);
+        var created = await service.CreateEventAsync(request,  cancellationToken);
         return CreatedAtAction(nameof(ManagedDetail), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "Organizer,Admin")]
+    [HasPermission(Permissions.Events.UpdateOwn)]
     [ApiOperation("Update an event", "Replaces an event's editable details.")]
     [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -104,10 +106,10 @@ public sealed class EventsController(
         int id,
         EventUpsertRequest request,
         CancellationToken cancellationToken) =>
-        Ok(await service.UpdateEventAsync(id, request, RequireUserId(), IsAdmin, cancellationToken));
+        Ok(await service.UpdateEventAsync(id, request, cancellationToken));
 
     [HttpPatch("{id:int}/status")]
-    [Authorize(Roles = "Organizer,Admin")]
+    [HasPermission(Permissions.Events.UpdateOwn)]
     [ApiOperation("Update event status", "Changes an event lifecycle status.")]
     [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -119,10 +121,10 @@ public sealed class EventsController(
         int id,
         UpdateEventStatusRequest request,
         CancellationToken cancellationToken) =>
-        Ok(await service.UpdateEventStatusAsync(id, request.Status, RequireUserId(), IsAdmin, cancellationToken));
+        Ok(await service.UpdateEventStatusAsync(id, request.Status,  cancellationToken));
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "Organizer,Admin")]
+    [HasPermission(Permissions.Events.DeleteOwn)]
     [ApiOperation("Delete an event", "Soft-deletes an event owned by the signed-in organizer or administrator.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -131,12 +133,8 @@ public sealed class EventsController(
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        await service.DeleteEventAsync(id, RequireUserId(), IsAdmin, cancellationToken);
+        await service.DeleteEventAsync(id, cancellationToken);
         return NoContent();
     }
 
-    private bool IsAdmin => current.GetCurrentUserRole() == "Admin";
-
-    private int RequireUserId() => current.GetCurrentUserId()
-        ?? throw new UnauthorizedException("Sign in is required.");
 }

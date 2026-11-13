@@ -19,6 +19,7 @@ public class PermissionPolicyProvider(IOptions<AuthorizationOptions> options)
         if (policyName.Contains(":"))
         {
             return new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
                 .AddRequirements(new PermissionRequirement(policyName))
                 .Build();
         }

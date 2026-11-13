@@ -1,7 +1,7 @@
 
 using System.Reflection;
 
-namespace Backend.Api.Authorization;
+namespace Backend.Application.Authorization;
 
 public static class Permissions
 {
@@ -66,6 +66,31 @@ public static class Permissions
         public const string Update = "user-roles:update";
         public const string Delete = "user-roles:delete";
     }
+
+    public static class Roles
+    {
+        public const string View = "roles:view";
+        public const string Create = "roles:create";
+        public const string AssignPermissions = "roles:assign-permissions";
+    }
+
+    public static string? GetAllScopePermissionFor(string ownPermission) =>
+        ownPermission switch
+        {
+            Users.ViewOwn => Users.View,
+            Users.UpdateOwn => Users.Update,
+            Users.DeleteOwn => Users.Delete,
+            Tickets.ViewOwn => Tickets.View,
+            Tickets.UpdateOwn => Tickets.Update,
+            Tickets.DeleteOwn => Tickets.Delete,
+            Events.ViewOwn => Events.View,
+            Events.UpdateOwn => Events.Update,
+            Events.DeleteOwn => Events.Delete,
+            Registrations.ViewOwn => Registrations.View,
+            Registrations.UpdateOwn => Registrations.Update,
+            Registrations.DeleteOwn => Registrations.Delete,
+            _ => null
+        };
 
     public static IReadOnlyList<string> GetAll()
     {

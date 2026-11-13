@@ -1,9 +1,9 @@
+using Backend.Api.Authorization;
 using Backend.Api.Documentation;
+using Backend.Application.Authorization;
 using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.Events;
-using Backend.Application.Exceptions;
 using Backend.Application.Interfaces;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Api.Controllers;
@@ -12,12 +12,11 @@ namespace Backend.Api.Controllers;
 [Route("api/events/{eventId:int}/tickets")]
 [Produces("application/json")]
 public sealed class TicketsController(
-    IEventManagementService service,
-    ICurrentUserService current) : ControllerBase
+    ITicketService service) : ControllerBase
 {
     [HttpGet("{ticketId:int}")]
-    [Authorize(Roles = "Organizer,Admin")]
-    [ApiOperation("Get a managed ticket tier", "Returns a ticket tier belonging to an event managed by the signed-in organizer or administrator.")]
+    [HasPermission(Permissions.Tickets.ViewOwn)]
+    [ApiOperation("Get a managed ticket tier", "Returns a ticket tier belonging to an event managed by the caller, or any event when the caller has the all-tickets view permission.")]
     [ProducesResponseType(typeof(TicketResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
@@ -28,11 +27,11 @@ public sealed class TicketsController(
         int ticketId,
         CancellationToken cancellationToken) =>
         Ok(await service.GetManagedTicketAsync(
-            eventId, ticketId, RequireUserId(), IsAdmin, cancellationToken));
+            eventId, ticketId, cancellationToken));
 
     [HttpPost]
-    [Authorize(Roles = "Organizer,Admin")]
-    [ApiOperation("Create a ticket tier", "Adds a ticket tier to an event managed by the signed-in organizer or administrator.")]
+    [HasPermission(Permissions.Tickets.Create)]
+    [ApiOperation("Create a ticket tier", "Adds a ticket tier to an event managed by the caller or an event the caller may manage globally.")]
     [ProducesResponseType(typeof(TicketResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -45,12 +44,12 @@ public sealed class TicketsController(
         CancellationToken cancellationToken)
     {
         var ticket = await service.CreateTicketAsync(
-            eventId, request, RequireUserId(), IsAdmin, cancellationToken);
+            eventId, request, cancellationToken);
         return CreatedAtAction(nameof(Get), new { eventId, ticketId = ticket.Id }, ticket);
     }
 
     [HttpPut("{ticketId:int}")]
-    [Authorize(Roles = "Organizer,Admin")]
+    [HasPermission(Permissions.Tickets.UpdateOwn)]
     [ApiOperation("Update a ticket tier", "Replaces a ticket tier's name, price, inventory, and sales window.")]
     [ProducesResponseType(typeof(TicketResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -64,10 +63,10 @@ public sealed class TicketsController(
         TicketUpsertRequest request,
         CancellationToken cancellationToken) =>
         Ok(await service.UpdateTicketAsync(
-            eventId, ticketId, request, RequireUserId(), IsAdmin, cancellationToken));
+            eventId, ticketId, request, cancellationToken));
 
     [HttpDelete("{ticketId:int}")]
-    [Authorize(Roles = "Organizer,Admin")]
+    [HasPermission(Permissions.Tickets.DeleteOwn)]
     [ApiOperation("Delete a ticket tier", "Soft-deletes a ticket tier from an event.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -80,12 +79,7 @@ public sealed class TicketsController(
         CancellationToken cancellationToken)
     {
         await service.DeleteTicketAsync(
-            eventId, ticketId, RequireUserId(), IsAdmin, cancellationToken);
+            eventId, ticketId, cancellationToken);
         return NoContent();
     }
-
-    private bool IsAdmin => current.GetCurrentUserRole() == "Admin";
-
-    private int RequireUserId() => current.GetCurrentUserId()
-        ?? throw new UnauthorizedException("Sign in is required.");
 }

@@ -5,6 +5,7 @@
 @registrationId = 1
 @categoryId = 1
 @userId = 1
+@roleId = 1
 
 ### Register attendee
 POST {{baseUrl}}/api/auth/register
@@ -203,4 +204,34 @@ Content-Type: application/json
 
 {
   "role": "Organizer"
+}
+
+### List roles (Roles.View)
+GET {{baseUrl}}/api/roles
+Authorization: Bearer {{token}}
+
+### List available permissions (Roles.View)
+GET {{baseUrl}}/api/roles/permissions
+Authorization: Bearer {{token}}
+
+### Create a role (Roles.Create)
+POST {{baseUrl}}/api/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Event Auditor",
+  "description": "Can view managed event data."
+}
+
+### Replace role permissions (Roles.AssignPermissions)
+PUT {{baseUrl}}/api/roles/{{roleId}}/permissions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "permissionNames": [
+    "events:view",
+    "registrations:view"
+  ]
 }

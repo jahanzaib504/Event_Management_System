@@ -1,5 +1,6 @@
 using Backend.Api.Authorization;
 using Backend.Api.Documentation;
+using Backend.Application.Authorization;
 using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.Events;
 using Backend.Application.Exceptions;
@@ -14,8 +15,7 @@ namespace Backend.Api.Controllers;
 [Route("api/categories")]
 [Produces("application/json")]
 public sealed class CategoriesController(
-    IEventManagementService service,
-    ICurrentUserService current) : ControllerBase
+    ICategoryService service) : ControllerBase
 {
     [HttpGet]
     [HasPermission(Permissions.Categories.View)]
@@ -51,7 +51,7 @@ public sealed class CategoriesController(
         CategoryUpsertRequest request,
         CancellationToken cancellationToken)
     {
-        var category = await service.CreateCategoryAsync(request, RequireUserId(), cancellationToken);
+        var category = await service.CreateCategoryAsync(request, cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = category.Id }, category);
     }
 
@@ -69,10 +69,10 @@ public sealed class CategoriesController(
         int id,
         CategoryUpsertRequest request,
         CancellationToken cancellationToken) =>
-        Ok(await service.UpdateCategoryAsync(id, request, RequireUserId(), cancellationToken));
+        Ok(await service.UpdateCategoryAsync(id, request,  cancellationToken));
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "Admin")]
+    [HasPermission(Permissions.Categories.Delete)]
     [ApiOperation("Delete a category", "Soft-deletes an event category.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -81,10 +81,8 @@ public sealed class CategoriesController(
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        await service.DeleteCategoryAsync(id, RequireUserId(), cancellationToken);
+        await service.DeleteCategoryAsync(id, cancellationToken);
         return NoContent();
     }
 
-    private int RequireUserId() => current.GetCurrentUserId()
-        ?? throw new UnauthorizedException("Sign in is required.");
 }

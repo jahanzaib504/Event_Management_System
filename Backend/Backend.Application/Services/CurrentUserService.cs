@@ -64,7 +64,7 @@ public class CurrentUserService : ICurrentUserService
         }
         return null;
     }
-    public bool HasPermission(string permission)
+    public bool DoesUserHasPermission(string permission)
     {
         var permissions = _httpContextAccessor.HttpContext?
             .User.FindAll("permission")
