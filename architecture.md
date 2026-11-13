@@ -2,7 +2,7 @@
 
 ## 1. Scope and current-state note
 
-This document describes the files currently present in this repository. The system is an event-management API project alongside a separately scaffolded React frontend. The frontend does not currently implement event-management screens or call the API.
+This document describes the files currently present in this repository. The system is an event-management API project with a React frontend for event discovery, ticket reservations, organizer workflows, and permission-gated administration.
 
 Event, ticket, registration, and category use cases are now separated into dedicated application services. Role creation and role-permission assignment are exposed through a role-management service and controller. The Application project no longer references the API project; it still references Infrastructure directly for persistence contracts and `AppDbContext`.
 
@@ -10,7 +10,7 @@ There are pre-existing, uncommitted changes in backend files in the working tree
 
 ## 2. Project hierarchy
 
-Generated/local content such as `bin/`, `obj/`, `.vs/`, `node_modules/`, and `Frontend/dist/` is omitted below. The frontend contains empty feature directories; they are shown to make that absence explicit.
+Generated/local content such as `bin/`, `obj/`, `.vs/`, `node_modules/`, and `Frontend/dist/` is omitted below. Environment-specific files are intentionally not listed.
 
 ```text
 Event_Management_System/
@@ -56,7 +56,7 @@ Event_Management_System/
 │   │   ├── Dtos/
 │   │   │   ├── Api/
 │   │   │   │   ├── ApiError.cs               # Standard error payload
-│   │   │   │   └── ApiResponse.cs            # Success envelope types (not used by actions)
+│   │   │   │   └── ApiResponse.cs            # Success response envelope types
 │   │   │   ├── Auth/
 │   │   │   │   ├── AuthRegisterRequestDto.cs # Attendee registration input
 │   │   │   │   └── AuthResponseDto.cs        # Auth response and login input contracts
@@ -118,7 +118,7 @@ Event_Management_System/
 │           └── RegistrationRepository.cs      # Registration EF operations
 └── Frontend/
     ├── .gitignore
-    ├── README.md                              # Upstream React/Vite template guidance
+    ├── README.md                              # Frontend setup and feature overview
     ├── package.json / package-lock.json       # npm scripts and package versions
     ├── index.html                             # Browser entry document
     ├── vite.config.ts                         # Vite, React, and React Compiler plugins
@@ -126,16 +126,22 @@ Event_Management_System/
     ├── tsconfig*.json                          # TypeScript project configuration
     ├── public/                                # favicon.svg and icons.svg static assets
     └── src/
-        ├── main.tsx                           # React root and global stylesheet import
-        ├── App.tsx                            # Currently empty application component
-        ├── App.css / index.css                # Template styling (index.css is empty)
-        ├── assets/                             # hero.png and starter React/Vite SVGs
-        ├── components/                         # Present but empty
-        ├── context/                            # Present but empty
-        ├── pages/                              # Present but empty
-        ├── services/                           # Present but empty
-        ├── store/                              # Present but empty
-        └── types/                              # Present but empty
+        ├── main.tsx                           # React Router and React Query providers
+        ├── App.tsx                            # Routes, session bootstrap, shell, and guards
+        ├── api.ts                              # Axios base URL and JWT/session interceptors
+        ├── App.css / index.css                # Gatherly design system and Tailwind import
+        ├── features/
+        │   ├── auth/                           # Sign-in and registration screens
+        │   ├── events/                         # Public event discovery and ticket booking
+        │   └── dashboard/                      # Attendee, organizer, and admin workspaces
+        ├── services/                           # Typed API calls grouped by backend resource
+        ├── shared/
+        │   ├── auth/                           # Frontend permission checks for navigation/UI
+        │   ├── components/                     # Shared form and loading components
+        │   ├── hooks/                          # Shared query/pagination hooks
+        │   ├── store/                          # Zustand current-user and permission state
+        │   └── types/                          # API envelopes and backend DTO contracts
+        └── utils/                              # Shared time formatting helpers
 ```
 
 ### Directory responsibilities and boundaries
@@ -146,7 +152,7 @@ Event_Management_System/
 | `Backend.Application` | Contains use-case services, service contracts, request/response DTOs, application authorization keys, and application exceptions. It references Infrastructure directly for repository contracts and the token service's `AppDbContext` access. |
 | `Backend.Domain` | Contains the persisted business entities (`User`, `Event`, `Ticket`, and others). It has no separate domain-service or aggregate implementation visible in the source. |
 | `Backend.Infrastructure` | Implements repositories using `AppDbContext`, configures SQL Server, and registers persistence dependencies. Most repository interfaces are physically located here; the category contract is also physically here but uses the `Backend.Domain.Interfaces` namespace. |
-| `Frontend` | A React 19 + TypeScript + Vite starter. `main.tsx` mounts an empty `App`; no event pages, route definitions, API client, state store, auth context, or feature components are implemented. |
+| `Frontend` | React 19 + TypeScript + Vite single-page client. Routes and screens live under `features`; typed services call the backend; Zustand stores current user/permissions; React Query manages remote data. |
 | Root SQL scripts | SQL Server schema/setup artifacts outside the solution. They are the only visible database provisioning scripts; there is no checked-in EF migration set. |
 
 ## 3. Overall architecture
@@ -212,7 +218,7 @@ sequenceDiagram
     Ctrl-->>C: HTTP status + JSON body
 ```
 
-Controllers generally accept `CancellationToken`, call an injected resource-specific service interface, and return DTOs using `Ok`, `Created`, `CreatedAtAction`, or `NoContent`. Services perform use-case checks and map entities to records; repositories execute EF Core queries and save changes. API results are generally **bare DTOs**, not wrapped in `ApiResponse<T>`.
+Controllers generally accept `CancellationToken`, call an injected resource-specific service interface, and wrap successful payloads in `ApiResponse<T>` (or use non-generic `ApiResponse` for successful delete/cancel operations). Create actions return 201 with a `Location` header; other successful actions return 200. Services perform use-case checks and map entities to records; repositories execute EF Core queries and save changes. Error responses remain `ApiError` and are produced by validation or exception handling.
 
 ### Dependency injection
 
@@ -256,7 +262,7 @@ There is no general-purpose object mapper in use: response mapping is written in
 
 Request records use DataAnnotations such as `[Required]`, `[StringLength]`, `[Range]`, and `[EmailAddress]`. `[ApiController]` provides automatic model validation; `Program.cs` replaces the default invalid-model response with `ApiError`, including field errors and a trace ID. Resource-specific services also perform business checks (for example event time ordering, page bounds, ticket sale-window ordering, stock checks, and uniqueness/conflict checks).
 
-Application exceptions derive from `CustomException` and carry an HTTP status: Bad Request (400), Unauthorized (401), Not Found (404), Conflict (409), or Forbidden (403). `GlobalExceptionHandler` turns these into `ApiError` JSON. Unhandled exceptions become a generic 500 response and are logged with `ILogger`; mapped non-500 exceptions are not logged there. `ApiResponse<T>` and `ApiResponse` exist but are not the standard action result shape in the inspected controllers.
+Application exceptions derive from `CustomException` and carry an HTTP status: Bad Request (400), Unauthorized (401), Not Found (404), Conflict (409), or Forbidden (403). `GlobalExceptionHandler` turns these into `ApiError` JSON. Unhandled exceptions become a generic 500 response and are logged with `ILogger`; mapped non-500 exceptions are not logged there. Successful controller results use `ApiResponse<T>` or the non-generic `ApiResponse`; validation and exception errors intentionally remain `ApiError`.
 
 ### Logging and middleware order
 
@@ -407,7 +413,7 @@ There is no visible shared Unit of Work or explicit transaction spanning reposit
 | Ticket tiers and inventory | `TicketsController`, `EventsController`, `TicketService` | `ITicketRepository`, `IEventRepository`; `Ticket`, `Event` | Manage ticket tiers under authorized events; publish available sales-window tiers. |
 | Registrations | `RegistrationsController`, `RegistrationService` | `IRegistrationRepository`, `ITicketRepository`; `Registration`, `Ticket`, `Event`, `User` | Register attendee for tickets, enforce ownership and availability, cancel registration, adjust stock. |
 | Role and permission management | `RolesController`, `RoleManagementService` | `IRoleRepository`; `Role`, `Permission`, `RolePermission` | Create roles, list permissions, and replace a role's permission set. |
-| Frontend | `App` (empty) | No API service or state model | No implemented feature modules or backend communication. |
+| Frontend | Event, auth, dashboard, and admin screens | Typed Axios services; Zustand user/permission store | Browses events, reserves tickets, manages owned events/ticket tiers, edits profile, and exposes role/category/user tools when allowed. |
 
 ```mermaid
 flowchart TD
@@ -419,18 +425,36 @@ flowchart TD
     REG[Registrations] --> TIX
     REG --> USER
     TIX --> EVT
-    FE[React starter] -. "no API integration implemented" .-> API
+    FE[React SPA] --> AUTH[Auth and session state]
+    FE --> EVTUI[Event discovery and booking]
+    FE --> DASH[Attendee and organizer workspace]
+    FE --> ADMIN[Permission-gated admin tools]
+    AUTH --> API[ASP.NET Core API]
+    EVTUI --> API
+    DASH --> API
+    ADMIN --> API
 ```
 
 The arrows represent functional dependencies, not separate deployable services. All backend modules live in the same API host and share the SQL Server database.
 
 ## 8. Frontend architecture
 
-The frontend package declares React 19, React DOM, TypeScript, Vite, Tailwind CSS 4, and its Vite plugin; the current Vite configuration applies the React and React Compiler Babel plugins but does not activate the Tailwind Vite plugin. `main.tsx` creates the React root in `index.html`, imports `index.css`, and renders `App` under `StrictMode`. `App.tsx` currently returns an empty fragment.
+The frontend package uses React 19, TypeScript, Vite, React Router, React Query, Zustand, Axios, Tailwind CSS 4, and Lucide icons. `main.tsx` mounts the app with `BrowserRouter` and `QueryClientProvider`. `App.tsx` provides the shared header/footer, public routes, authenticated workspace routes, and permission guards.
 
-No React Router or other routing library is declared; no pages or components exist in source. The `context`, `store`, `services`, `types`, and `pages` directories are empty. There is no frontend authentication state, token storage, role/permission-based UI, form validation, API client, API base URL, or frontend error handling. The API's CORS allow-list references the Vite development origin, but that is the only inspected integration point.
+| Route | Responsibility |
+|---|---|
+| `/` | Search and browse public events. |
+| `/events/:id` | View published event details, available ticket tiers, and reserve tickets. |
+| `/login`, `/register` | Authenticate or create an attendee account. |
+| `/dashboard` | View/cancel own registrations and update the signed-in profile. |
+| `/manage` | View managed events; create/update, publish/cancel, or delete events; manage ticket tiers. |
+| `/admin` | Manage categories, roles/permissions, all registrations, and user role assignment when the corresponding access is available. |
 
-`npm run build` runs TypeScript project build then Vite; `npm run lint` runs ESLint. The styling files currently contain starter styles (and an empty `index.css`), not an application design system.
+`services/` contains resource-oriented Axios calls and unwraps the backend's `ApiResponse<T>.data`; non-generic success responses (delete/cancel) use `ApiResult`. Error payloads continue to use the backend `ApiError` contract and are shown through inline states or toast notifications. The Axios instance reads `VITE_API_BASE_URL` when supplied and otherwise targets `http://localhost:5330/api`.
+
+The user store keeps the current profile, permission names, and bootstrap loading state. The JWT and expiration timestamp are stored in browser local storage; the request interceptor attaches the bearer token and clears expired credentials, while the response interceptor clears the session on 401. Frontend permission checks only control visible navigation/routes; backend policies and service ownership checks remain the security boundary. React Query handles loading, caching, and invalidation for API-backed pages. `App.css` supplies the application design system and responsive layouts; `index.css` imports Tailwind CSS.
+
+`npm run build` runs the TypeScript project build and Vite production bundling; `npm run lint` runs ESLint. The repository has no frontend automated test suite.
 
 ## 9. Coding conventions and technical choices
 
@@ -456,7 +480,7 @@ These are observations about the current source, not conventions to copy:
 3. The database scripts are not EF migrations, and there is no migration execution at startup.
 4. Permission rows are seeded, but role-permission mappings are not. Role-management endpoints require an existing authorized administrator to make initial assignments.
 5. The auth response includes an empty refresh token; no refresh-token flow is implemented.
-6. `ApiResponse` wrapper types are defined but actions return DTOs directly. Status values are strings rather than domain enums. Manual entity-to-DTO mapping is used despite the Mapster dependency.
+6. Successful API responses use the `ApiResponse` envelope, while validation and exception errors use the separate `ApiError` shape. Status values are strings rather than domain enums. Manual entity-to-DTO mapping is used despite the Mapster dependency.
 7. No backend or frontend test project is present in the solution/tracked source.
 8. `Backend.Api.http` still includes a `POST .../cancel` example that does not match the controller, whose cancellation route is `DELETE /api/registrations/{id}`; treat controllers as the route source of truth.
 
@@ -472,7 +496,8 @@ These are observations about the current source, not conventions to copy:
 6. **Preserve authentication and authorization semantics.** Use Bearer JWT, existing roles/permission constants and attributes, and explicit owner checks. Do not treat an `own` permission as an implied all-resource permission.
 7. **Preserve repository use and soft-delete semantics.** Respect `IsActive`/`IsDeleted` and use the domain service workflow rather than bypassing it with controller-level EF queries.
 8. **Avoid changing unrelated or pre-existing work.** Inspect the worktree and affected call sites before making edits; do not replace user changes or silently alter existing behavior.
-9. **Do not invent frontend architecture.** There is no established router, state-management library, API client, or authentication flow yet. Any such design should be a deliberate feature decision, not described as an existing convention.
+9. **Keep frontend boundaries consistent.** Use React Router for routes, resource-oriented modules under `features/`, typed calls under `services/`, shared DTO contracts under `shared/types/`, React Query for server state, and the Zustand user store for session/permission state.
+10. **Treat client-side permission checks as presentation only.** Continue enforcing authorization in the backend; never rely on hidden controls or route guards to secure an API operation.
 
 ### Mandatory permission-scope rule
 
@@ -484,7 +509,7 @@ For shared own/all endpoints, preserve both layers of authorization: the API pol
 * Introduce EF migrations or another documented, repeatable schema deployment process before changing entities/schema. The existing SQL scripts alone do not provide automated migration execution.
 * Consider an explicit transaction for multi-repository operations such as reserving stock plus creating a registration, and changing registration status plus releasing stock.
 * Keep secrets, live tokens, and environment-specific connection strings out of source control; use protected configuration for deployment.
-* When implementing frontend features, choose routing, API communication, auth state, and error handling consistently and document those choices; none is currently implemented.
+* Keep API calls typed to backend DTOs and unwrap only the success envelope; preserve `ApiError` handling and invalidate relevant React Query keys after writes.
 
 ## 11. Source-of-truth files
 
@@ -497,5 +522,5 @@ For future changes, the most useful implementation entry points are:
 * Queries and writes: `Backend/Backend.Infrastructure/Interfaces/`, `Backend/Backend.Infrastructure/Repositories/`.
 * Role permission rules: `Backend/Backend.Application/Authorization/Permissions.cs` and `Backend/Backend.Api/Authorization/PermissionAuthorizationHandler.cs`.
 * Current schema setup: root `db1.sql`, `db2.sql`, `db3.sql`.
-* Current frontend entry point: `Frontend/src/main.tsx` and `Frontend/src/App.tsx`; these are starter-only and do not yet define the event application UI.
+* Current frontend entry point and route guards: `Frontend/src/main.tsx` and `Frontend/src/App.tsx`; feature screens are under `Frontend/src/features/`, with backend API calls in `Frontend/src/services/`.
 
