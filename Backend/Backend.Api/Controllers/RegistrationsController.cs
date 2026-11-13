@@ -19,65 +19,76 @@ public sealed class RegistrationsController(
     [HttpPost]
     [HasPermission(Permissions.Registrations.Create)]
     [ApiOperation("Create a registration", "Reserves the requested quantity of tickets for the signed-in attendee.")]
-    [ProducesResponseType(typeof(RegistrationResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiResponse<RegistrationResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<RegistrationResponse>> Create(
+    public async Task<ActionResult<ApiResponse<RegistrationResponse>>> Create(
         CreateRegistrationRequest request,
         CancellationToken cancellationToken)
     {
         var registration = await service.CreateRegistrationAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(Get), new { id = registration.Id }, registration);
+        return CreatedAtAction(nameof(Get), new { id = registration.Id },
+            ApiResponse<RegistrationResponse>.Create(
+                registration, StatusCodes.Status201Created, "Registration created successfully."));
     }
 
     [HttpGet("mine"), HasPermission(Permissions.Registrations.ViewOwn)]
     [ApiOperation("List my registrations", "Returns registrations belonging to the signed-in attendee.")]
-    [ProducesResponseType(typeof(IReadOnlyList<RegistrationResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RegistrationResponse>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<IReadOnlyList<RegistrationResponse>>> Mine(
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<RegistrationResponse>>>> Mine(
         CancellationToken cancellationToken) =>
-        Ok(await service.GetMyRegistrationsAsync(cancellationToken));
+        Ok(ApiResponse<IReadOnlyList<RegistrationResponse>>.Create(
+            await service.GetMyRegistrationsAsync(cancellationToken),
+            StatusCodes.Status200OK,
+            "Registrations retrieved successfully."));
 
     [HttpGet]
     [HasPermission(Permissions.Registrations.View)]
     [ApiOperation("List all registrations", "Returns all non-deleted registrations. Requires the View permission.")]
-    [ProducesResponseType(typeof(IReadOnlyList<RegistrationResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RegistrationResponse>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<IReadOnlyList<RegistrationResponse>>> All(
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<RegistrationResponse>>>> All(
         CancellationToken cancellationToken) =>
-        Ok(await service.GetAllRegistrationsAsync(cancellationToken));
+        Ok(ApiResponse<IReadOnlyList<RegistrationResponse>>.Create(
+            await service.GetAllRegistrationsAsync(cancellationToken),
+            StatusCodes.Status200OK,
+            "Registrations retrieved successfully."));
 
     [HttpGet("{id:int}"), HasPermission(Permissions.Registrations.ViewOwn)]
     [ApiOperation("Get a registration", "Returns a registration owned by the signed-in attendee or an administrator.")]
-    [ProducesResponseType(typeof(RegistrationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<RegistrationResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<RegistrationResponse>> Get(
+    public async Task<ActionResult<ApiResponse<RegistrationResponse>>> Get(
         int id,
         CancellationToken cancellationToken) =>
-        Ok(await service.GetRegistrationAsync(id,  cancellationToken));
+        Ok(ApiResponse<RegistrationResponse>.Create(
+            await service.GetRegistrationAsync(id, cancellationToken),
+            StatusCodes.Status200OK,
+            "Registration retrieved successfully."));
 
     [HttpDelete("{id:int}")]
     [HasPermission(Permissions.Registrations.DeleteOwn)]
     [ApiOperation("Cancel a registration", "Cancels a registration and releases its reserved ticket inventory.")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> Cancel(int id, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse>> Cancel(int id, CancellationToken cancellationToken)
     {
         await service.CancelRegistrationAsync(id, cancellationToken);
-        return NoContent();
+        return Ok(ApiResponse.Create(StatusCodes.Status200OK, "Registration cancelled successfully."));
     }
 
 }
