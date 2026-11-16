@@ -13,12 +13,12 @@ const InputField = ({ label, name, type = 'text', value, error = null, placehold
 
     return (
         <div>
-            <label htmlFor={name} className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
+            <label htmlFor={name} className="mb-1 block text-[10px] font-bold normal-case text-[#625f59]">
                 {label}
             </label>
             <div className="relative">
                 {icon && (
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#99958d]">
                         {icon}
                     </div>
                 )}
@@ -30,7 +30,7 @@ const InputField = ({ label, name, type = 'text', value, error = null, placehold
                     }}
                     value={value}
                     placeholder={placeholder}
-                    className={`w-full pl-9 pr-3 py-2 border rounded-lg outline-none text-sm transition ${error ? "border-red-500 bg-red-50/30" : "border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"}`}
+                    className={`h-[43px] w-full rounded-lg border py-2 pl-[39px] pr-3 text-sm text-ink outline-none transition focus:ring-2 ${error ? 'border-red-500 bg-red-50/30 focus:border-red-500 focus:ring-red-100' : 'border-[#e5e3dd] focus:border-violet focus:ring-violet/20'}`}
                     {...props}
                 />
             </div>

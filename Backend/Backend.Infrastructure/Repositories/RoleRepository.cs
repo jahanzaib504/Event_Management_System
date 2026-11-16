@@ -22,6 +22,7 @@ public sealed class RoleRepository(AppDbContext db) : IRoleRepository
         db.Roles
             .Include(role => role.RolePermissions)
                 .ThenInclude(rolePermission => rolePermission.Permission)
+            .Include(role => role.UserRoles)
             .SingleOrDefaultAsync(role => role.Id == id && !role.IsDeleted, cancellationToken);
 
     public Task<Role?> GetByNameAsync(string name, CancellationToken cancellationToken = default) =>
@@ -47,6 +48,18 @@ public sealed class RoleRepository(AppDbContext db) : IRoleRepository
         await db.Roles.AddAsync(role, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return role;
+    }
+
+    public async Task DeleteAsync(
+        int roleId,
+        int deletedBy,
+        CancellationToken cancellationToken = default)
+    {
+        var role = await db.Roles.SingleAsync(item => item.Id == roleId, cancellationToken);
+        role.IsDeleted = true;
+        role.UpdatedAt = DateTime.UtcNow;
+        role.UpdatedBy = deletedBy;
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task ReplacePermissionsAsync(
@@ -84,4 +97,14 @@ public sealed class RoleRepository(AppDbContext db) : IRoleRepository
         role.UpdatedBy = updatedBy;
         await db.SaveChangesAsync(cancellationToken);
     }
+    public async Task<IReadOnlyList<Role>> GetByNamesAsync(
+    IEnumerable<string> roleNames,
+    CancellationToken cancellationToken)
+        {
+            return await db.Roles
+                .Where(role => role.IsActive &&
+                            !role.IsDeleted &&
+                            roleNames.Contains(role.Name))
+                .ToListAsync(cancellationToken);
+        }
 }

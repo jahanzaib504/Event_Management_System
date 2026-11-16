@@ -12,4 +12,5 @@ public interface IRoleManagementService
         int roleId,
         SetRolePermissionsRequest request,
         CancellationToken cancellationToken);
+    Task DeleteRoleAsync(int roleId, CancellationToken cancellationToken);
 }

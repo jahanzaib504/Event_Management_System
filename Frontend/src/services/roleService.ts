@@ -14,3 +14,6 @@ export const createRole = async (request: CreateRoleRequest) =>
 
 export const setRolePermissions = async (id: number, request: SetRolePermissionsRequest) =>
   (await api.put<ApiResponse<Role>>(`/roles/${id}/permissions`, request)).data.data;
+
+export const deleteRole = async (id: number) =>
+  api.delete(`/roles/${id}`);

@@ -86,4 +86,17 @@ public sealed class RolesController(IRoleManagementService roleService) : Contro
             await roleService.SetRolePermissionsAsync(id, request, cancellationToken),
             StatusCodes.Status200OK,
             "Role permissions updated successfully."));
+
+    [HttpDelete("{id:int}")]
+    [HasPermission(Permissions.Roles.AssignPermissions)]
+    [ApiOperation("Delete a role", "Soft-deletes a custom role. Default roles cannot be deleted.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await roleService.DeleteRoleAsync(id, cancellationToken);
+        return NoContent();
+    }
 }

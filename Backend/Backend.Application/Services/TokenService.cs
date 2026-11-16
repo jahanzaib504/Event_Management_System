@@ -38,7 +38,9 @@ public class TokenService(AppDbContext db, IConfiguration config) : ITokenServic
         // Fetch the permissions user has
         var permissions = await db.UserRoles
             .AsNoTracking()
-            .Where(ur => ur.UserId == user.Id)
+            .Where(ur => ur.UserId == user.Id &&
+                         ur.Role.IsActive &&
+                         !ur.Role.IsDeleted)
             .SelectMany(ur => ur.Role.RolePermissions)
             .Select(rp => rp.Permission.Name)
             .Distinct()

@@ -4,7 +4,7 @@
 
 This document describes the files currently present in this repository. The system is an event-management API project with a React frontend for event discovery, ticket reservations, organizer workflows, and permission-gated administration.
 
-Event, ticket, registration, and category use cases are now separated into dedicated application services. Role creation and role-permission assignment are exposed through a role-management service and controller. The Application project no longer references the API project; it still references Infrastructure directly for persistence contracts and `AppDbContext`.
+Event, ticket, registration, and category use cases are now separated into dedicated application services. Role creation, permission assignment, and soft deletion are exposed through a role-management service and controller. Users can hold multiple roles; built-in roles cannot be deleted or have their permissions changed, and users cannot change their own roles or the permissions of roles assigned to them. The Application project no longer references the API project; it still references Infrastructure directly for persistence contracts and `AppDbContext`.
 
 There are pre-existing, uncommitted changes in backend files in the working tree. This documentation reflects the current on-disk source and does not attempt to describe or undo those changes.
 
@@ -235,12 +235,12 @@ All controllers use `[ApiController]`, `api/...` route prefixes, and JSON respon
 | Controller | Route family | Main operations |
 |---|---|---|
 | `AuthController` | `/api/auth` | Register attendee, login. |
-| `UsersController` | `/api/users` | Current profile read/update; Admin user listing and role assignment. |
+| `UsersController` | `/api/users` | Current profile read/update; Admin user listing and multi-role assignment, excluding self-assignment. |
 | `CategoriesController` | `/api/categories` | List/get/create/update/soft-delete categories through `ICategoryService`. |
 | `EventsController` | `/api/events` | Public search/detail; managed events; create/update/status update/soft-delete through `IEventService`. Public ticket listing delegates to `ITicketService`. |
 | `TicketsController` | `/api/events/{eventId}/tickets` | Get/create/update/delete a ticket tier through `ITicketService`. |
 | `RegistrationsController` | `/api/registrations` | Reserve tickets, list mine/all, read one, cancel via DELETE through `IRegistrationService`. |
-| `RolesController` | `/api/roles` | List roles/permissions, create roles, and replace a role's permission assignments through `IRoleManagementService`. |
+| `RolesController` | `/api/roles` | List roles/permissions, create roles, replace a role's permission assignments, and soft-delete custom roles through `IRoleManagementService`. |
 
 `Backend.Api.http` is a convenient request collection, but it does not perfectly match the controllers: for example, its `POST .../cancel` example has no corresponding POST action in `RegistrationsController`; the controller's cancel operation is `DELETE /api/registrations/{id}`. `Backend/.http` is a legacy CRM scratchpad and is not an API contract for this application.
 
@@ -249,12 +249,12 @@ All controllers use `[ApiController]`, `api/...` route prefixes, and JSON respon
 * `AuthService` handles attendee registration and login, password hashing/verification, and auth response creation.
 * `TokenService` reads roles and permissions through EF Core, constructs a signed JWT, and returns token metadata.
 * `CurrentUserService` extracts user identity, role, name, email, and permission claims from `HttpContext`.
-* `UserService` reads profiles, updates profile fields, and replaces a user's role.
+* `UserService` reads profiles, updates profile fields, and replaces a user's role set while preventing self-assignment changes.
 * `CategoryService` handles category lifecycle and prevents deletion while events refer to a category.
 * `EventService` handles published-event browsing and organizer-scoped event management.
 * `TicketService` handles ticket tiers, event ownership checks, sales availability, and inventory persistence calls.
 * `RegistrationService` handles reservations, registration ownership, cancellation, and inventory release.
-* `RoleManagementService` creates roles, lists the permission catalog, and replaces role-permission assignments. User-to-role assignment remains in `UserService`.
+* `RoleManagementService` creates and soft-deletes custom roles, lists the permission catalog, and replaces role-permission assignments while protecting built-in and caller-assigned roles. User-to-role assignment remains in `UserService`.
 
 There is no general-purpose object mapper in use: response mapping is written in service methods. `Mapster` is referenced by the Application project but no usage appears in the current source.
 
@@ -295,14 +295,12 @@ Authorization combines built-in role attributes and custom permission policies:
 1. `HasPermissionAttribute` names a policy using a permission string.
 2. `PermissionPolicyProvider` creates a policy for names containing `:`.
 3. `PermissionAuthorizationHandler` requires an authenticated principal and succeeds for an exact `permission` claim or the mapped broad permission for an own-scoped policy.
-4. `TokenService` sources permission claims from `UserRoles -> RolePermissions -> Permissions`.
+4. `TokenService` sources permission claims from active, non-deleted roles via `UserRoles -> RolePermissions -> Permissions`.
 5. `PermissionSeeder` creates missing Permission rows from `Permissions` constants during API startup.
 
 Permission constants cover users, tickets, events, registrations, categories, user roles, and role management. `Permissions.GetAll()` uses reflection to enumerate string constants. Permission seeding does **not** create or assign roles, and it does not create `RolePermission` links. `db1.sql` seeds role names; `RolesController` exposes role creation and permission assignment, while an initial role-permission grant still needs to be provisioned by an existing authorized administrator or database setup.
 
-Built-in role checks remain on Admin-only operations in `UsersController`; ticket management uses custom permissions. User role assignment is exposed to Admin users through `UsersController`; it replaces the user's existing `UserRoles`. Roles and permissions are embedded at token issuance, so changing role/permission associations does not alter an already-issued token's claims.
-
-There is a query inconsistency in token creation: role claims are restricted to active, non-deleted roles, but the permission-claim query traverses all of the user's role links without applying those role-state checks. Review that behavior when changing RBAC or role deactivation semantics.
+Built-in role checks remain on Admin-only operations in `UsersController`; ticket management uses custom permissions. User role assignment is exposed to Admin users through `UsersController`; it replaces the user's existing `UserRoles` and rejects self-assignment changes. The Admin, Organizer, and Attendee roles cannot be deleted or have their permissions modified. The caller also cannot delete a role assigned to them or change its permissions. Roles and permissions are embedded at token issuance, so changing role/permission associations does not alter an already-issued token's claims.
 
 ### Ownership, permissions, and missing features
 
@@ -407,13 +405,13 @@ There is no visible shared Unit of Work or explicit transaction spanning reposit
 | Module | Main service/controller | Repositories and entities | Main interaction |
 |---|---|---|---|
 | Authentication | `AuthController`, `AuthService`, `TokenService` | `IUserRepository`; `User`, `UserRole`, `Role`, `RolePermission`, `Permission` | Register attendee and hash password; login verifies hash; token service reads role/permission data and emits claims. |
-| User profiles and roles | `UsersController`, `UserService`, `CurrentUserService` | `IUserRepository`; `User`, `UserRole`, `Role` | Read/update current profile; Admin can list users or replace role assignments. |
+| User profiles and roles | `UsersController`, `UserService`, `CurrentUserService` | `IUserRepository`; `User`, `UserRole`, `Role` | Read/update current profile; Admin can list users or replace multiple role assignments, but cannot change their own. |
 | Categories | `CategoriesController`, `CategoryService` | Category contract/repository; `Category`, `Event` | List/update categories; service prevents deletion when events reference category. |
 | Event catalog and management | `EventsController`, `EventService` | `IEventRepository`, category repository; `Event`, `Category`, `User`, `Ticket` | Public published-event search/detail; organizer-scoped management, conflict validation, status changes, ownership checks. |
 | Ticket tiers and inventory | `TicketsController`, `EventsController`, `TicketService` | `ITicketRepository`, `IEventRepository`; `Ticket`, `Event` | Manage ticket tiers under authorized events; publish available sales-window tiers. |
 | Registrations | `RegistrationsController`, `RegistrationService` | `IRegistrationRepository`, `ITicketRepository`; `Registration`, `Ticket`, `Event`, `User` | Register attendee for tickets, enforce ownership and availability, cancel registration, adjust stock. |
-| Role and permission management | `RolesController`, `RoleManagementService` | `IRoleRepository`; `Role`, `Permission`, `RolePermission` | Create roles, list permissions, and replace a role's permission set. |
-| Frontend | Event, auth, dashboard, and admin screens | Typed Axios services; Zustand user/permission store | Browses events, reserves tickets, manages owned events/ticket tiers, edits profile, and exposes role/category/user tools when allowed. |
+| Role and permission management | `RolesController`, `RoleManagementService` | `IRoleRepository`; `Role`, `Permission`, `RolePermission` | Create roles, list permissions, replace a role's permission set, and soft-delete custom roles with built-in/self-role protections. |
+| Frontend | Event, auth, dashboard, and admin screens | Typed Axios services; Zustand user/permission store | Browses events, reserves tickets, manages owned events/ticket tiers, edits profile, and exposes multi-role assignment and protected role-management tools when allowed. |
 
 ```mermaid
 flowchart TD
@@ -448,7 +446,7 @@ The frontend package uses React 19, TypeScript, Vite, React Router, React Query,
 | `/login`, `/register` | Authenticate or create an attendee account. |
 | `/dashboard` | View/cancel own registrations and update the signed-in profile. |
 | `/manage` | View managed events; create/update, publish/cancel, or delete events; manage ticket tiers. |
-| `/admin` | Manage categories, roles/permissions, all registrations, and user role assignment when the corresponding access is available. |
+| `/admin` | Manage categories, roles/permissions, all registrations, and users' multiple role assignments when the corresponding access is available. |
 
 `services/` contains resource-oriented Axios calls and unwraps the backend's `ApiResponse<T>.data`; non-generic success responses (delete/cancel) use `ApiResult`. Error payloads continue to use the backend `ApiError` contract and are shown through inline states or toast notifications. The Axios instance reads `VITE_API_BASE_URL` when supplied and otherwise targets `http://localhost:5330/api`.
 

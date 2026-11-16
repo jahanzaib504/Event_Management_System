@@ -23,6 +23,7 @@ public class UserRepository: IUserRepository
     {
         return await _context.Users
             .Include(u => u.UserRoles)
+                .ThenInclude(userRole => userRole.Role)
             .SingleOrDefaultAsync(u => u.Id == id && !u.IsDeleted, cancellationToken);
     }
 
@@ -30,6 +31,7 @@ public class UserRepository: IUserRepository
     {
         return await _context.Users
             .Include(u => u.UserRoles)
+                .ThenInclude(userRole => userRole.Role)
             .SingleOrDefaultAsync(u => u.Email == email && !u.IsDeleted, cancellationToken);
     }
 
@@ -40,6 +42,7 @@ public class UserRepository: IUserRepository
 
         return await _context.Users
             .Include(u => u.UserRoles)
+                .ThenInclude(userRole => userRole.Role)
             .SingleAsync(u => u.Id == user.Id, cancellationToken);
     }
 
@@ -60,6 +63,7 @@ public class UserRepository: IUserRepository
 
         return await _context.Users
             .Include(u => u.UserRoles)
+                .ThenInclude(userRole => userRole.Role)
             .SingleAsync(u => u.Id == user.Id, cancellationToken);
     }
 
@@ -77,7 +81,11 @@ public class UserRepository: IUserRepository
     }
     public async Task<IEnumerable<User>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.Users.Include(u => u.UserRoles).Where(u => !u.IsDeleted).ToListAsync(cancellationToken);
+        return await _context.Users
+            .Include(u => u.UserRoles)
+                .ThenInclude(userRole => userRole.Role)
+            .Where(u => !u.IsDeleted)
+            .ToListAsync(cancellationToken);
     }
     public async Task<bool> Exists(string email, CancellationToken cancellationToken = default)
     {
@@ -87,29 +95,48 @@ public class UserRepository: IUserRepository
     public Task<Role?> GetRoleByNameAsync(string name, CancellationToken cancellationToken = default) =>
         _context.Roles.SingleOrDefaultAsync(role => role.Name == name && role.IsActive && !role.IsDeleted, cancellationToken);
 
-    public async Task<bool> AssignRoleAsync(
+    public async Task<bool> SetRolesAsync(
         int userId,
-        int roleId,
         int assignedBy,
+        IEnumerable<string> roles,
         CancellationToken cancellationToken = default)
     {
         var user = await _context.Users
-            .Include(item => item.UserRoles)
-            .SingleOrDefaultAsync(item => item.Id == userId && !item.IsDeleted, cancellationToken);
+            .Include(u => u.UserRoles)
+            .SingleOrDefaultAsync(
+                u => u.Id == userId && !u.IsDeleted,
+                cancellationToken);
+
         if (user is null)
             return false;
 
+        var roleNames = roles
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var roleIds = await _context.Roles
+            .Where(r => r.IsActive && !r.IsDeleted && roleNames.Contains(r.Name))
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken);
+
+        // Remove existing roles
         _context.UserRoles.RemoveRange(user.UserRoles);
-        user.UserRoles.Clear();
-        user.UserRoles.Add(new UserRole
+
+        // Assign new roles
+        var newUserRoles = roleIds.Select(roleId => new UserRole
         {
             UserId = userId,
-            RoleId = roleId,
-            AssignedBy = assignedBy,
-            AssignedAt = DateTime.UtcNow
+            RoleId = roleId
         });
 
+        await _context.UserRoles.AddRangeAsync(
+            newUserRoles,
+            cancellationToken);
+
         await _context.SaveChangesAsync(cancellationToken);
+
         return true;
     }
 }

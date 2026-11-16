@@ -1,5 +1,6 @@
 using Backend.Api.Documentation;
 using Backend.Application.Dtos.Api;
+using Backend.Application.Dtos.Role;
 using Backend.Application.Dtos.User;
 using Backend.Application.Exceptions;
 using Backend.Application.Interfaces;
@@ -58,21 +59,21 @@ public sealed class UsersController(
 
     [HttpPatch("{id:int}/role")]
     [Authorize(Roles = "Admin")]
-    [ApiOperation("Assign a user role", "Replaces a user's role with an existing role. Requires the Admin role.")]
+    [ApiOperation("Assign user roles", "Replaces a user's assigned roles with existing roles. Users cannot change their own roles.")]
     [ProducesResponseType(typeof(ApiResponse<UserResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<ApiResponse<UserResponseDto>>> UpdateRole(
+    public async Task<ActionResult<ApiResponse<UserResponseDto>>> SetRolesAsync(
         int id,
-        UpdateUserRoleRequest request,
+        SetRoleRequestDto request,
         CancellationToken cancellationToken) =>
         Ok(ApiResponse<UserResponseDto>.Create(
-            await userService.UpdateRoleAsync(id, request, RequireUserId(), cancellationToken),
+            await userService.SetRolesAsync(id,  RequireUserId(), request, cancellationToken),
             StatusCodes.Status200OK,
-            "User role updated successfully."));
+            "User roles updated successfully."));
 
     private int RequireUserId() => currentUser.GetCurrentUserId()
         ?? throw new UnauthorizedException("The authenticated user identifier is missing.");

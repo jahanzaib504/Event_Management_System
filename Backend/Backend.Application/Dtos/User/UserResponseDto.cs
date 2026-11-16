@@ -7,7 +7,8 @@ public sealed record UserResponseDto(
     string FullName,
     string Email,
     string? Phone,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<string> Roles);
 
 public sealed record UpdateUserProfileRequest
 {

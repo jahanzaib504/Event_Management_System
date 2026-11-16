@@ -1,7 +1,7 @@
 import type { User } from "./User";
 
 export interface UserRoleRequest {
-  role: string;
+  roles: string[];
 }
 
 export interface ProfileRequest {

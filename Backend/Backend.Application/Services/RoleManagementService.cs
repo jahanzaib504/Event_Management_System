@@ -70,6 +70,9 @@ public sealed class RoleManagementService(
         EnsurePermission(Permissions.Roles.AssignPermissions);
         var role = await roleRepository.GetByIdWithPermissionsAsync(roleId, cancellationToken)
             ?? throw new NotFoundException("Role was not found.");
+        var userId = RequireUserId();
+        if (IsDefaultRole(role.Name) || role.UserRoles.Any(userRole => userRole.UserId == userId))
+            throw new ForbiddenException("You cannot change permissions for a default role or a role assigned to your account.");
 
         var permissionNames = request.PermissionNames
             .Select(name => name?.Trim() ?? string.Empty)
@@ -93,7 +96,7 @@ public sealed class RoleManagementService(
         await roleRepository.ReplacePermissionsAsync(
             roleId,
             permissions.Select(permission => permission.Id).ToArray(),
-            RequireUserId(),
+            userId,
             cancellationToken);
 
         return new RoleResponse(
@@ -102,6 +105,20 @@ public sealed class RoleManagementService(
             role.Description,
             role.IsActive,
             permissions.Select(permission => permission.Name).OrderBy(name => name).ToArray());
+    }
+
+    public async Task DeleteRoleAsync(int roleId, CancellationToken cancellationToken)
+    {
+        EnsurePermission(Permissions.Roles.AssignPermissions);
+        var role = await roleRepository.GetByIdWithPermissionsAsync(roleId, cancellationToken)
+            ?? throw new NotFoundException("Role was not found.");
+        var userId = RequireUserId();
+        if (IsDefaultRole(role.Name))
+            throw new ForbiddenException("Default roles cannot be deleted.");
+        if (role.UserRoles.Any(userRole => userRole.UserId == userId))
+            throw new ForbiddenException("You cannot delete a role assigned to your account.");
+
+        await roleRepository.DeleteAsync(roleId, userId, cancellationToken);
     }
 
     private int RequireUserId() =>
@@ -124,4 +141,9 @@ public sealed class RoleManagementService(
                 .Select(rolePermission => rolePermission.Permission.Name)
                 .OrderBy(name => name)
                 .ToArray());
+
+    private static bool IsDefaultRole(string name) =>
+        name.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("Organizer", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("Attendee", StringComparison.OrdinalIgnoreCase);
 }

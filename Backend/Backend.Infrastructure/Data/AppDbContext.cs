@@ -40,7 +40,7 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Categori__3214EC07017A06FB");
 
-            entity.HasIndex(e => e.Name, "UQ__Categori__737584F690DFA1FD").IsUnique();
+            
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
@@ -107,7 +107,7 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Roles__3214EC077918932F");
 
-            entity.HasIndex(e => e.Name, "UQ__Roles__737584F628373F9D").IsUnique();
+            
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.Description).HasMaxLength(255);
@@ -148,7 +148,7 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Users__3214EC075ED0C2CA");
 
-            entity.HasIndex(e => e.Email, "UQ__Users__A9D10534364B9A32").IsUnique();
+            
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.Email).HasMaxLength(150);
@@ -176,5 +176,4 @@ public partial class AppDbContext : DbContext
         OnModelCreatingPartial(modelBuilder);
     }
 
-    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }

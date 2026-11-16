@@ -29,3 +29,10 @@ public sealed record RoleResponse(
 
 /// <summary>Permission available for assignment to a role.</summary>
 public sealed record PermissionResponse(int Id, string Name, string? Description);
+
+/// <summary>Payload replacing the permissions assigned to a role.</summary>
+public sealed record SetRoleRequestDto
+{
+    [Required]
+    public required IReadOnlyList<string> Roles { get; init; }
+}

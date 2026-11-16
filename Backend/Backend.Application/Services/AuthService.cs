@@ -72,7 +72,12 @@ public sealed class AuthService(
             user.FullName,
             user.Email,
             user.Phone,
-            ToUtcOffset(user.CreatedAt));
+            ToUtcOffset(user.CreatedAt),
+            user.UserRoles
+                .Where(userRole => userRole.Role.IsActive && !userRole.Role.IsDeleted)
+                .Select(userRole => userRole.Role.Name)
+                .OrderBy(name => name)
+                .ToArray());
 
         return new AuthResponseDto(token, new DateTimeOffset(DateTime.SpecifyKind(expiresAt, DateTimeKind.Utc)), refreshToken, permissions, profile);
     }

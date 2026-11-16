@@ -14,5 +14,5 @@ export const updateMyProfile = async (request: ProfileRequest) =>
 export const getUsers = async () =>
     (await api.get<ApiResponse<User[]>>("/users")).data.data;
 
-export const updateUserRole = async (id: number, request: UserRoleRequest) =>
+export const updateUserRoles = async (id: number, request: UserRoleRequest) =>
     (await api.patch<ApiResponse<User>>(`/users/${id}/role`, request)).data.data;

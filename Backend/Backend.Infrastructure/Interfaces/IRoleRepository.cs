@@ -12,9 +12,13 @@ public interface IRoleRepository
         IReadOnlyCollection<string> names,
         CancellationToken cancellationToken = default);
     Task<Role> AddAsync(Role role, CancellationToken cancellationToken = default);
+    Task DeleteAsync(int roleId, int deletedBy, CancellationToken cancellationToken = default);
     Task ReplacePermissionsAsync(
         int roleId,
         IReadOnlyCollection<int> permissionIds,
         int updatedBy,
         CancellationToken cancellationToken = default);
+    public  Task<IReadOnlyList<Role>> GetByNamesAsync(
+    IEnumerable<string> roleNames,
+    CancellationToken cancellationToken);
 }
