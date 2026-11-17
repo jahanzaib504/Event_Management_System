@@ -59,20 +59,6 @@ public static class Permissions
         public const string Delete = "categories:delete";
     }
 
-    public static class UserRoles
-    {
-        public const string View = "user-roles:view";
-        public const string Create = "user-roles:create";
-        public const string Update = "user-roles:update";
-        public const string Delete = "user-roles:delete";
-    }
-
-    public static class Roles
-    {
-        public const string View = "roles:view";
-        public const string Create = "roles:create";
-        public const string AssignPermissions = "roles:assign-permissions";
-    }
 
     public static string? GetAllScopePermissionFor(string ownPermission) =>
         ownPermission switch

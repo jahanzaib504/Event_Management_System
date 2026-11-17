@@ -13,7 +13,6 @@ public sealed class RoleManagementService(
 {
     public async Task<IReadOnlyList<RoleResponse>> GetRolesAsync(CancellationToken cancellationToken)
     {
-        EnsurePermission(Permissions.Roles.View);
         return (await roleRepository.GetAllAsync(cancellationToken))
             .Select(ToResponse)
             .ToArray();
@@ -21,7 +20,6 @@ public sealed class RoleManagementService(
 
     public async Task<RoleResponse> GetRoleAsync(int id, CancellationToken cancellationToken)
     {
-        EnsurePermission(Permissions.Roles.View);
         var role = await roleRepository.GetByIdWithPermissionsAsync(id, cancellationToken)
             ?? throw new NotFoundException("Role was not found.");
         return ToResponse(role);
@@ -30,7 +28,6 @@ public sealed class RoleManagementService(
     public async Task<IReadOnlyList<PermissionResponse>> GetPermissionsAsync(
         CancellationToken cancellationToken)
     {
-        EnsurePermission(Permissions.Roles.View);
         return (await roleRepository.GetAllPermissionsAsync(cancellationToken))
             .Select(permission => new PermissionResponse(
                 permission.Id, permission.Name, permission.Description))
@@ -41,7 +38,6 @@ public sealed class RoleManagementService(
         CreateRoleRequest request,
         CancellationToken cancellationToken)
     {
-        EnsurePermission(Permissions.Roles.Create);
         var name = request.Name.Trim();
         if (string.IsNullOrWhiteSpace(name))
             throw new BadRequestException("Role name is required.");
@@ -67,7 +63,6 @@ public sealed class RoleManagementService(
         SetRolePermissionsRequest request,
         CancellationToken cancellationToken)
     {
-        EnsurePermission(Permissions.Roles.AssignPermissions);
         var role = await roleRepository.GetByIdWithPermissionsAsync(roleId, cancellationToken)
             ?? throw new NotFoundException("Role was not found.");
         var userId = RequireUserId();
@@ -109,7 +104,6 @@ public sealed class RoleManagementService(
 
     public async Task DeleteRoleAsync(int roleId, CancellationToken cancellationToken)
     {
-        EnsurePermission(Permissions.Roles.AssignPermissions);
         var role = await roleRepository.GetByIdWithPermissionsAsync(roleId, cancellationToken)
             ?? throw new NotFoundException("Role was not found.");
         var userId = RequireUserId();
@@ -125,11 +119,11 @@ public sealed class RoleManagementService(
         currentUserService.GetCurrentUserId()
         ?? throw new UnauthorizedException("User is not authenticated.");
 
-    private void EnsurePermission(string permission)
-    {
-        if (!currentUserService.DoesUserHasPermission(permission))
-            throw new ForbiddenException("You do not have permission to manage roles.");
-    }
+    // private void EnsurePermission(string permission)
+    // {
+    //     if (!currentUserService.DoesUserHasPermission(permission))
+    //         throw new ForbiddenException("You do not have permission to manage roles.");
+    // }
 
     private static RoleResponse ToResponse(Role role) =>
         new(

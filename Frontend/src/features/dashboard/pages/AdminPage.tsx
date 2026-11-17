@@ -65,18 +65,15 @@ function CategoryManager() {
 }
 
 function RoleManager() {
-  const granted = useUser((state) => state.permissions);
   const currentUser = useUser((state) => state.user);
   const queryClient = useQueryClient();
-  const canView = hasPermission(granted, permissions.rolesView);
-  const canCreate = hasPermission(granted, permissions.rolesCreate);
-  const canAssign = hasPermission(granted, permissions.rolesAssign);
+  const isAdmin = currentUser?.roles.includes("Admin");
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedRole, setSelectedRole] = useState<number | null>(null);
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
-  const { data: roles = [], isPending: rolesPending, isError: rolesError } = useQuery({ queryKey: ['roles'], queryFn: getRoles, enabled: canView });
-  const permissionQuery = useQuery({ queryKey: ['permissions'], queryFn: getPermissions, enabled: canView });
+  const { data: roles = [], isPending: rolesPending, isError: rolesError } = useQuery({ queryKey: ['roles'], queryFn: getRoles, enabled: isAdmin });
+  const permissionQuery = useQuery({ queryKey: ['permissions'], queryFn: getPermissions, enabled: isAdmin });
   const permissionList = permissionQuery.data ?? [];
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['roles'] });
@@ -112,11 +109,10 @@ function RoleManager() {
   const togglePermission = (permissionName: string) => setSelectedPermissions((current) =>
     current.includes(permissionName) ? current.filter((value) => value !== permissionName) : [...current, permissionName]);
 
-  if (!canView && !canCreate && !canAssign) return null;
   return (
     <section className={panelStyles}>
       <div className={panelHeadingStyles}><div><p className={`${eyebrowStyles} mb-[5px]`}>ACCESS CONTROL</p><h2 className="m-0 flex items-center gap-[9px] text-[19px] font-semibold"><Shield size={20} className="text-violet" /> Roles & permissions</h2></div></div>
-      {!canView ? <div className={noticeStyles}>You have role management actions, but not permission to browse the role catalog.</div> : rolesError ? <div className={errorNoticeStyles}>Roles couldn’t be loaded.</div> : rolesPending ? <div className={mutedStyles}>Loading roles…</div> : (
+      {!isAdmin ? <div className={noticeStyles}>You have role management actions, but not permission to browse the role catalog.</div> : rolesError ? <div className={errorNoticeStyles}>Roles couldn’t be loaded.</div> : rolesPending ? <div className={mutedStyles}>Loading roles…</div> : (
         <div className="grid grid-cols-[225px_minmax(0,1fr)] gap-[18px] max-[650px]:grid-cols-1">
           <div className="grid content-start gap-[5px] max-[650px]:grid-cols-2">
             {roles.map((role) => {
@@ -126,7 +122,7 @@ function RoleManager() {
                   <span className="grid gap-1"><strong className="text-[11px]">{role.name}{isDefaultRole(role.name) && <small className="ml-1.5 w-max rounded-full bg-[#ede9f8] px-[5px] py-0.5 text-[8px] text-[#6b5b9c]">Built-in</small>}</strong><small className="text-[9px]">{role.permissions.length} permissions</small></span>
                   <KeyRound size={16} />
                 </button>
-                {canAssign && !protectedRole && <button className={`${iconButtonStyles} text-danger`} disabled={deleteMutation.isPending} aria-label={`Delete ${role.name} role`} title={`Delete ${role.name} role`} onClick={() => {
+                {isAdmin && !protectedRole && <button className={`${iconButtonStyles} text-danger`} disabled={deleteMutation.isPending} aria-label={`Delete ${role.name} role`} title={`Delete ${role.name} role`} onClick={() => {
                   if (window.confirm(`Delete the "${role.name}" role?`)) deleteMutation.mutate(role.id);
                 }}><Trash2 size={16} /></button>}
               </div>;
@@ -134,12 +130,12 @@ function RoleManager() {
             {!roles.length && <p className={`${mutedStyles} max-[650px]:col-span-2`}>No roles created yet.</p>}
           </div>
           <div>
-            {canCreate && <form className="flex items-center gap-2 rounded-[9px] border border-[#eeece7] p-2.5 max-[650px]:items-stretch max-[650px]:flex-col" onSubmit={(event) => { event.preventDefault(); createMutation.mutate(); }}>
+            {isAdmin && <form className="flex items-center gap-2 rounded-[9px] border border-[#eeece7] p-2.5 max-[650px]:items-stretch max-[650px]:flex-col" onSubmit={(event) => { event.preventDefault(); createMutation.mutate(); }}>
               <input className={`${formControlStyles} px-[9px] py-2 text-[10px]`} required maxLength={50} placeholder="New role name" value={name} onChange={(e) => setName(e.target.value)} />
               <input className={`${formControlStyles} px-[9px] py-2 text-[10px]`} maxLength={255} placeholder="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
               <button className={`${darkButtonStyles} ${smallButtonStyles} shrink-0`} disabled={createMutation.isPending}><Plus size={15} /> Create</button>
             </form>}
-            {selectedRole !== null && canAssign ? (
+            {selectedRole !== null && isAdmin ? (
               <div className="mt-[13px]">
                 <div className="mb-2.5 flex items-center justify-between gap-[14px] max-[650px]:items-start max-[650px]:flex-col"><div><h3 className="mb-1 mt-0 text-[13px] font-semibold">Assign permissions</h3><p className="m-0 text-[10px] text-muted">Selected role: {selectedRoleData?.name ?? 'Role'}</p></div>{!protectedRole && <button className={`${primaryButtonStyles} ${smallButtonStyles}`} onClick={() => assignMutation.mutate()} disabled={assignMutation.isPending || permissionQuery.isError || permissionQuery.isPending}>{assignMutation.isPending ? 'Saving…' : 'Save permissions'}</button>}</div>
                 {protectedRole && <div className={`${noticeStyles} mb-2`}>Permissions for built-in roles and roles assigned to your account cannot be changed.</div>}
@@ -156,7 +152,7 @@ function RoleManager() {
 function UserManager() {
   const granted = useUser((state) => state.permissions);
   const currentUser = useUser((state) => state.user);
-  const canViewRoles = granted.includes('roles:view');
+  const canViewRoles = useUser((state)=>state.user?.roles.includes("Admin"));
   const queryClient = useQueryClient();
   const [selectedRoles, setSelectedRoles] = useState<Record<number, string[]>>({});
   const { data: users = [], isPending, isError } = useQuery({ queryKey: ['users'], queryFn: getUsers, enabled: granted.includes('users:view') });
@@ -259,7 +255,7 @@ export default function AdminPage() {
       <section className="mb-0 flex min-h-[150px] items-center justify-between gap-[25px] rounded-[17px] bg-[linear-gradient(112deg,#282738,#45416f_63%,#715bd0)] px-[31px] py-[27px] text-white max-[650px]:flex-col max-[650px]:items-start max-[650px]:p-[22px]"><div><p className={`${eyebrowStyles} text-[#c9c1ef]`}>WORKSPACE SETTINGS</p><h1 className="mb-2 mt-0 text-[clamp(27px,4vw,39px)] font-semibold tracking-[-.06em]">Keep things in order.</h1><p className="m-0 text-xs text-[#d1cfdd]">Manage your event catalogue, access rules, and people.</p></div></section>
       {showCategories && <CategoryManager />}
       {showRoles && <RoleManager />}
-      {showUsers && <UserManager />}
+      { <UserManager />}
       {showRegistrations && <RegistrationManager />}
       {!showCategories && !showRoles && !showUsers && !showRegistrations && <div className={noticeStyles}>No administration features are available for this account.</div>}
     </div>

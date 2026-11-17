@@ -4,6 +4,7 @@ using Backend.Application.Authorization;
 using Backend.Application.Dtos.Api;
 using Backend.Application.Dtos.Role;
 using Backend.Application.Interfaces;
+using Backend.Domain.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,7 +17,7 @@ namespace Backend.Api.Controllers;
 public sealed class RolesController(IRoleManagementService roleService) : ControllerBase
 {
     [HttpGet]
-    [HasPermission(Permissions.Roles.View)]
+    [Authorize(Roles="Admin")]
     [ApiOperation("List roles", "Returns non-deleted roles and their assigned permission names.")]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<RoleResponse>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -28,7 +29,7 @@ public sealed class RolesController(IRoleManagementService roleService) : Contro
             "Roles retrieved successfully."));
 
     [HttpGet("permissions")]
-    [HasPermission(Permissions.Roles.View)]
+    [Authorize(Roles="Admin")]
     [ApiOperation("List permissions", "Returns the permission catalog available for role assignment.")]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<PermissionResponse>>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -41,7 +42,7 @@ public sealed class RolesController(IRoleManagementService roleService) : Contro
             "Permissions retrieved successfully."));
 
     [HttpGet("{id:int}")]
-    [HasPermission(Permissions.Roles.View)]
+    [Authorize(Roles="Admin")]
     [ApiOperation("Get a role", "Returns a non-deleted role and its assigned permissions.")]
     [ProducesResponseType(typeof(ApiResponse<RoleResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -54,7 +55,7 @@ public sealed class RolesController(IRoleManagementService roleService) : Contro
             "Role retrieved successfully."));
 
     [HttpPost]
-    [HasPermission(Permissions.Roles.Create)]
+    [Authorize(Roles="Admin")]
     [ApiOperation("Create a role", "Creates an active role without assigned permissions.")]
     [ProducesResponseType(typeof(ApiResponse<RoleResponse>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -69,9 +70,9 @@ public sealed class RolesController(IRoleManagementService roleService) : Contro
         return CreatedAtAction(nameof(Get), new { id = role.Id },
             ApiResponse<RoleResponse>.Create(role, StatusCodes.Status201Created, "Role created successfully."));
     }
-
-    [HttpPut("{id:int}/permissions")]
-    [HasPermission(Permissions.Roles.AssignPermissions)]
+    
+     [HttpPut("{id:int}/permissions")]
+    [Authorize(Roles ="Admin")]
     [ApiOperation("Replace role permissions", "Replaces all permissions assigned to a role; an empty list removes all assignments.")]
     [ProducesResponseType(typeof(ApiResponse<RoleResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -88,7 +89,7 @@ public sealed class RolesController(IRoleManagementService roleService) : Contro
             "Role permissions updated successfully."));
 
     [HttpDelete("{id:int}")]
-    [HasPermission(Permissions.Roles.AssignPermissions)]
+    [Authorize(Roles ="Admin")]
     [ApiOperation("Delete a role", "Soft-deletes a custom role. Default roles cannot be deleted.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
