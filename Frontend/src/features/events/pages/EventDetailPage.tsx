@@ -65,7 +65,7 @@ export default function EventDetailPage() {
           <h1 className="mb-6 mt-0 max-w-[700px] text-[clamp(38px,5vw,61px)] font-bold leading-[1.04] tracking-[-.07em] max-[650px]:text-[42px]">{event.title}</h1>
           <div className="grid gap-[13px] text-[13px] text-[#6f6b65]">
             <span className="flex items-center gap-2.5"><CalendarDays size={17} className="text-violet" />{dateTime(event.startTime)}</span>
-            <span className="flex items-center gap-2.5"><Clock3 size={17} className="text-violet" />Ends {new Date(event.endTime).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+            <span className="flex items-center gap-2.5"><Clock3 size={17} className="text-violet" />Ends {dateTime(event.endTime)}</span>
             <span className="flex items-center gap-2.5"><MapPin size={17} className="text-violet" />{event.location}</span>
           </div>
         </div>
