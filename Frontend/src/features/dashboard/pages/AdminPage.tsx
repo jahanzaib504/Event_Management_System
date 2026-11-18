@@ -248,7 +248,6 @@ export default function AdminPage() {
   const granted = useUser((state) => state.permissions);
   const isAdmin = useUser((state)=>state.user?.roles.includes("Admin"));
   const showCategories = hasPermission(granted, [...permissions.categoriesView, ...permissions.categoriesCreate, ...permissions.categoriesUpdate, ...permissions.categoriesDelete]);
-  const showUsers = granted.includes('users:view');
   const showRegistrations = hasPermission(granted, permissions.registrationsAll);
   return (
     <div className="grid gap-4 pt-10 max-[650px]:pt-6">
@@ -257,7 +256,7 @@ export default function AdminPage() {
       { isAdmin && <RoleManager />}
       { isAdmin && <UserManager />}
       {showRegistrations && <RegistrationManager />}
-      {!showCategories && !isAdmin && !showUsers && !showRegistrations && <div className={noticeStyles}>No administration features are available for this account.</div>}
+      {!showCategories && !isAdmin  && !showRegistrations && <div className={noticeStyles}>No administration features are available for this account.</div>}
     </div>
   );
 }
