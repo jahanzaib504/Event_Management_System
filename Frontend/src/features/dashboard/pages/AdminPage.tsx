@@ -246,7 +246,7 @@ function RegistrationManager() {
 
 export default function AdminPage() {
   const granted = useUser((state) => state.permissions);
-  const showRoles = hasPermission(granted, [...permissions.rolesView, ...permissions.rolesCreate, ...permissions.rolesAssign]);
+  const isAdmin = useUser((state)=>state.user?.roles.includes("Admin"));
   const showCategories = hasPermission(granted, [...permissions.categoriesView, ...permissions.categoriesCreate, ...permissions.categoriesUpdate, ...permissions.categoriesDelete]);
   const showUsers = granted.includes('users:view');
   const showRegistrations = hasPermission(granted, permissions.registrationsAll);
@@ -254,10 +254,10 @@ export default function AdminPage() {
     <div className="grid gap-4 pt-10 max-[650px]:pt-6">
       <section className="mb-0 flex min-h-[150px] items-center justify-between gap-[25px] rounded-[17px] bg-[linear-gradient(112deg,#282738,#45416f_63%,#715bd0)] px-[31px] py-[27px] text-white max-[650px]:flex-col max-[650px]:items-start max-[650px]:p-[22px]"><div><p className={`${eyebrowStyles} text-[#c9c1ef]`}>WORKSPACE SETTINGS</p><h1 className="mb-2 mt-0 text-[clamp(27px,4vw,39px)] font-semibold tracking-[-.06em]">Keep things in order.</h1><p className="m-0 text-xs text-[#d1cfdd]">Manage your event catalogue, access rules, and people.</p></div></section>
       {showCategories && <CategoryManager />}
-      {showRoles && <RoleManager />}
-      { <UserManager />}
+      { isAdmin && <RoleManager />}
+      { isAdmin && <UserManager />}
       {showRegistrations && <RegistrationManager />}
-      {!showCategories && !showRoles && !showUsers && !showRegistrations && <div className={noticeStyles}>No administration features are available for this account.</div>}
+      {!showCategories && !isAdmin && !showUsers && !showRegistrations && <div className={noticeStyles}>No administration features are available for this account.</div>}
     </div>
   );
 }
