@@ -16,7 +16,7 @@ public sealed class IntelligenceController(IIntelligenceService intelligenceServ
     [HttpGet("response")]
     public async Task GetResponseAsync([FromQuery] string prompt)
     {
-             Response.StatusCode = StatusCodes.Status200OK;
+        Response.StatusCode = StatusCodes.Status200OK;
         Response.ContentType = "text/event-stream";
         Response.Headers.CacheControl = "no-cache";
         Response.Headers.Append("X-Accel-Buffering", "no");
