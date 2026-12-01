@@ -19,8 +19,7 @@ const HOURS = Array.from({ length: 12 }, (_, i) => 12 - i);
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
 const PERIODS = ["AM", "PM"] as const;
 
-export function DateTimePicker() {
-  const [date, setDate] = useState<Date | undefined>();
+export function DateTimePicker(date: Date | undefined, setDate: (date: Date | undefined) => void) {
   const [isOpen, setIsOpen] = useState(false);
 
   const handleTimeChange = (type: TimeType, value: string) => {

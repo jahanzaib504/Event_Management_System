@@ -21,7 +21,7 @@ namespace Backend.Application
             services.AddScoped<ITicketService, TicketService>();
             services.AddScoped<IRegistrationService, RegistrationService>();
             services.AddScoped<IRoleManagementService, RoleManagementService>();
-
+            services.AddHttpClient<IIntelligenceService, IntelligenceService>();
             return services;
         }            
     }
