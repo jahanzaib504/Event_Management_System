@@ -3,11 +3,12 @@ using Backend.Application.Dtos.User;
 using Backend.Application.Exceptions;
 using Backend.Application.Interfaces;
 using Backend.Infrastructure.Interfaces;
-
+using System.ComponentModel;
 namespace Backend.Application.Services;
 
 public sealed class UserService(IUserRepository repository, IRoleRepository roleRepository) : IUserService
 {
+    [Description("Retrieves a user by their unique identifier.")]
     public async Task<UserResponseDto> GetByIdAsync(int userId, CancellationToken cancellationToken)
     {
         var user = await repository.GetByIdAsync(userId, cancellationToken)
@@ -15,13 +16,13 @@ public sealed class UserService(IUserRepository repository, IRoleRepository role
         if (user.IsDeleted || !user.IsActive) throw new NotFoundException("User was not found.");
         return ToResponse(user);
     }
-
+    [Description("Retrieves all users in the system.")]
     public async Task<IReadOnlyList<UserResponseDto>> GetAllAsync(CancellationToken cancellationToken)
     {
         var users = (await repository.GetAllAsync(cancellationToken)).OrderBy(item => item.Id).ToList();
         return users.Select(ToResponse).ToArray();
     }
-
+    [Description("Updates the profile information of a user.")]
     public async Task<UserResponseDto> UpdateProfileAsync(
         int userId,
         UpdateUserProfileRequest request,
@@ -38,6 +39,7 @@ public sealed class UserService(IUserRepository repository, IRoleRepository role
         return ToResponse(user);
     }
     // Assigns a list of roles to a user
+    [Description("Assigns a list of roles to a user.")]
     public async Task<UserResponseDto> SetRolesAsync(
         int userId,
         int assignedBy,
@@ -92,14 +94,14 @@ public sealed class UserService(IUserRepository repository, IRoleRepository role
             ?? throw new NotFoundException("User was not found.");
         return ToResponse(updatedUser);
     }
-
+    [Description("Assigns a single role to a user.")]
     public Task<UserResponseDto> SetRoleAsync(
         int userId,
         int assignedBy,
         SetRoleRequestDto request,
         CancellationToken cancellationToken) =>
         SetRolesAsync(userId, assignedBy, request, cancellationToken);
-
+    [Description("Removes all roles from a user.")]
     private static UserResponseDto ToResponse(Backend.Domain.Models.User user) =>
         new(user.Id, user.FullName, user.Email, user.Phone,
             new DateTimeOffset(DateTime.SpecifyKind(user.CreatedAt, DateTimeKind.Utc)),
