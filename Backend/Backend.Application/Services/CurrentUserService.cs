@@ -72,4 +72,7 @@ public class CurrentUserService : ICurrentUserService
 
         return permissions?.Contains(permission, StringComparer.OrdinalIgnoreCase) ?? false;
     }
+
+    public bool DoesUserHasRole(string role) =>
+        _httpContextAccessor.HttpContext?.User.IsInRole(role) ?? false;
 }

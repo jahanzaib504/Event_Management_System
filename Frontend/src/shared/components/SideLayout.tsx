@@ -3,12 +3,13 @@ import { useUser } from '../store/userStore';
 import toast from 'react-hot-toast';
 import { Link, Outlet, useNavigate } from 'react-router';
 import { hasPermission, permissions } from '../auth/permissions';
+import { ChatbotSection } from '@/features/intelligence/components/ChatbotSection';
 
 const menu = [
-  {path: "/", label: "Explore", icon: <CalendarDays size={19} />, required: []},
-  {path: "/dashboard", label: "My Space", icon: <LayoutDashboard size={17} />, required: [...permissions.eventsView, ...permissions.eventsCreate]},
-  {path: "/manage", label: "Manage Events", icon: <Ticket size={17} />, required: []},
-  {path: "/admin", label: "Admin", icon: <Shield size={17} />, required: []}
+  { path: "/", label: "Explore", icon: <CalendarDays size={19} />, required: [] },
+  { path: "/dashboard", label: "My Space", icon: <LayoutDashboard size={17} />, required: [...permissions.eventsView, ...permissions.eventsCreate] },
+  { path: "/manage", label: "Manage Events", icon: <Ticket size={17} />, required: [] },
+  { path: "/admin", label: "Admin", icon: <Shield size={17} />, required: [] }
 ];
 
 export default function SiteLayout() {
@@ -39,6 +40,7 @@ export default function SiteLayout() {
         <div className="flex items-center gap-[14px]">
           {user ? (
             <>
+              <ChatbotSection key={user.id} />
               <span className="text-[13px] font-semibold text-[#57544f] max-[650px]:hidden">{user.fullName}</span>
               <button className="inline-grid place-items-center rounded-[9px] bg-transparent p-2 text-[#77736c] hover:bg-[#f0eeea] hover:text-ink" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
             </>

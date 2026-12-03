@@ -18,6 +18,10 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Category> Categories { get; set; }
 
+    public virtual DbSet<AgentConversation> AgentConversations { get; set; }
+
+    public virtual DbSet<AgentActionAudit> AgentActionAudits { get; set; }
+
     public virtual DbSet<Event> Events { get; set; }
 
     public virtual DbSet<Permission> Permissions { get; set; }
@@ -36,6 +40,34 @@ public partial class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AgentConversation>(entity =>
+        {
+            entity.HasKey(conversation => conversation.Id);
+            entity.Property(conversation => conversation.HistoryJson).IsRequired();
+            entity.Property(conversation => conversation.ToolHistoryJson).IsRequired();
+            entity.Property(conversation => conversation.PendingActionJson);
+            entity.Property(conversation => conversation.CreatedAt).HasDefaultValueSql("(getutcdate())");
+            entity.Property(conversation => conversation.UpdatedAt).HasDefaultValueSql("(getutcdate())");
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(conversation => conversation.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(conversation => new { conversation.UserId, conversation.UpdatedAt });
+        });
+
+        modelBuilder.Entity<AgentActionAudit>(entity =>
+        {
+            entity.HasKey(audit => audit.Id);
+            entity.Property(audit => audit.ToolName).HasMaxLength(100).IsRequired();
+            entity.Property(audit => audit.Status).HasMaxLength(32).IsRequired();
+            entity.Property(audit => audit.CreatedAt).HasDefaultValueSql("(getutcdate())");
+            entity.HasOne<AgentConversation>()
+                .WithMany()
+                .HasForeignKey(audit => audit.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(audit => new { audit.UserId, audit.CreatedAt });
+        });
+
         modelBuilder.Entity<Category>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Categori__3214EC07017A06FB");

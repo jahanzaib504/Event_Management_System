@@ -177,10 +177,50 @@ select:focus-visible {
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground;
   }
+
   html {
     @apply font-sans;
   }
+}
+
+@theme {
+  --animate-sparkle: sparkle 1.5s linear infinite;
+  --animate-close: close 0.5s ease-in-out;
+  @keyframes sparkle {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes close {
+    from {
+      right: 0;
+    }
+    to {
+      right: -100%;
+    }
+  }
+}
+
+.animate-sparkle {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(66, 129, 230, 0.25) 20%,
+    rgba(139, 92, 246, 0.35) 40%,
+    rgba(232, 46, 139, 0.3) 60%,
+    transparent 100%
+  );
+
+  background-size: 200% 100%;
+}
+
+.animate-close {
+  animation: close 0.5s ease-in-out;
 }

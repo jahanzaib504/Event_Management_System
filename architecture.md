@@ -6,6 +6,8 @@ This document describes the files currently present in this repository. The syst
 
 Event, ticket, registration, and category use cases are now separated into dedicated application services. Role creation, permission assignment, and soft deletion are exposed through a role-management service and controller. Users can hold multiple roles; built-in roles cannot be deleted or have their permissions changed, and users cannot change their own roles or the permissions of roles assigned to them. The Application project no longer references the API project; it still references Infrastructure directly for persistence contracts and `AppDbContext`.
 
+The authenticated intelligence endpoint uses the existing Google GenAI SDK for native tool calling and SSE activity updates. Its allowlisted tools call existing application services, are filtered and reauthorized using the caller's permission claims, and persist user-scoped conversation/tool history and action audit records. `db5.sql` provisions the agent tables; apply it to the existing database before using the agent.
+
 There are pre-existing, uncommitted changes in backend files in the working tree. This documentation reflects the current on-disk source and does not attempt to describe or undo those changes.
 
 ## 2. Project hierarchy
@@ -18,10 +20,11 @@ Event_Management_System/
 ├── db1.sql                                  # Initial SQL Server schema and base roles
 ├── db2.sql                                  # Permission, user-role, and role-permission tables
 ├── db3.sql                                  # Follow-up schema edits (removes legacy columns)
+├── db5.sql                                  # Agent conversation and action-audit tables
 ├── Backend/
 │   ├── .gitignore
 │   ├── .http                                 # Older, unrelated CRM request scratchpad
-│   ├── Backend.slnx                          # Solution containing the four backend projects
+│   ├── Backend.slnx                          # Solution containing backend and focused test projects
 │   ├── Backend.Api/
 │   │   ├── Backend.Api.csproj                # ASP.NET Core Web API host
 │   │   ├── Backend.Api.http                  # Example requests for the event API
@@ -42,7 +45,8 @@ Event_Management_System/
 │   │   │   ├── EventsController.cs           # Public catalog and managed-event endpoints
 │   │   │   ├── TicketsController.cs          # Event ticket-tier management
 │   │   │   ├── RegistrationsController.cs    # Attendee registration lifecycle
-│   │   │   └── RolesController.cs            # Role and role-permission management
+│   │   │   ├── RolesController.cs            # Role and role-permission management
+│   │   │   └── IntelligenceController.cs     # Authenticated SSE endpoint for the AI agent
 │   │   ├── Documentation/
 │   │   │   ├── ApiOperationAttribute.cs      # Per-action Swagger summary metadata
 │   │   │   └── ApiOperationFilter.cs         # Adds summaries and bearer metadata
@@ -67,6 +71,8 @@ Event_Management_System/
 │   │   │   │   └── RegistrationDtos.cs       # Reservation request and response DTOs
 │   │   │   ├── Role/
 │   │   │   │   └── RoleManagementDtos.cs     # Role and permission request/response DTOs
+│   │   │   ├── Agent/
+│   │   │   │   └── AgentChatDtos.cs           # Chat request and structured activity-event contracts
 │   │   │   └── User/
 │   │   │       └── UserResponseDto.cs        # User profile and role-change DTOs
 │   │   ├── Exceptions/GloabalExceptions.cs   # Application exceptions and HTTP statuses
@@ -79,7 +85,9 @@ Event_Management_System/
 │   │   │   ├── IRegistrationService.cs        # Registration use-case contract
 │   │   │   ├── IRoleManagementService.cs     # Role and permission management contract
 │   │   │   ├── ITokenService.cs              # JWT creation contract
-│   │   │   └── IUserService.cs               # User use-case contract
+│   │   │   ├── IUserService.cs               # User use-case contract
+│   │   │   ├── IAgentService.cs               # Agent orchestration contract
+│   │   │   └── IIntelligenceService.cs        # Gemini streaming/function-calling abstraction
 │   │   ├── Services/
 │   │       ├── AuthService.cs                # Registration/login workflow
 │   │       ├── CurrentUserService.cs         # Claims-to-current-user adapter
@@ -89,15 +97,21 @@ Event_Management_System/
 │   │       ├── RegistrationService.cs         # Ticket reservation lifecycle
 │   │       ├── RoleManagementService.cs       # Roles and permission assignments
 │   │       ├── TokenService.cs               # JWT and claims generation
-│   │       └── UserService.cs                # Profile and role use cases
+│   │       ├── UserService.cs                # Profile and role use cases
+│   │       ├── AgentService.cs               # Permission-aware tool-call loop and context
+│   │       ├── AgentToolRegistry.cs          # Tool schemas, permissions, validation, handlers
+│   │       └── IntelligenceService.cs        # Google GenAI streaming adapter
 │   │   └── Authorization/Permissions.cs      # Permission keys and all-to-own mapping
+│   ├── Backend.Application.Tests/
+│   │   └── AgentToolRegistryTests.cs          # Agent permissions, validation, execution, context, and confirmation tests
 │   ├── Backend.Domain/
 │   │   ├── Backend.Domain.csproj             # Entity model project
 │   │   └── Models/
 │   │       ├── User.cs / Role.cs / Permission.cs # Identity and access entities
 │   │       ├── UserRole.cs / RolePermission.cs   # RBAC join entities
 │   │       ├── Category.cs / Event.cs            # Event catalog entities
-│   │       └── Ticket.cs / Registration.cs       # Ticketing and reservation entities
+│   │       ├── Ticket.cs / Registration.cs       # Ticketing and reservation entities
+│   │       └── AgentConversation.cs / AgentActionAudit.cs # Persisted agent context/audit
 │   └── Backend.Infrastructure/
 │       ├── Backend.Infrastructure.csproj     # SQL Server / EF Core project
 │       ├── DependencyInjection.cs            # DbContext and repository registrations
@@ -108,14 +122,16 @@ Event_Management_System/
 │       │   ├── IEventRepository.cs            # Event queries and writes
 │       │   ├── ICategoryRepository.cs          # Category queries and writes
 │       │   ├── ITicketRepository.cs            # Ticket and inventory operations
-│       │   └── IRegistrationRepository.cs     # Registration queries and lifecycle operations
+│       │   ├── IRegistrationRepository.cs     # Registration queries and lifecycle operations
+│       │   └── IAgentConversationRepository.cs # User-scoped conversation and audit persistence
 │       └── Repositories/
 │           ├── UserRepository.cs              # User and role EF operations
 │           ├── RoleRepository.cs              # Role and role-permission EF operations
 │           ├── EventRepository.cs             # Event EF queries and writes
 │           ├── CategoryRespository.cs         # Category EF operations (file spelling as-is)
 │           ├── TicketRepository.cs            # Ticket EF and inventory operations
-│           └── RegistrationRepository.cs      # Registration EF operations
+│           ├── RegistrationRepository.cs      # Registration EF operations
+│           └── AgentConversationRepository.cs # Conversation and audit EF operations
 └── Frontend/
     ├── .gitignore
     ├── README.md                              # Frontend setup and feature overview
@@ -194,6 +210,8 @@ The category repository interface is compiled into Infrastructure despite its `B
 
 The request flow is implemented through resource-specific service interfaces. Ticket listing is handled by `TicketService`, while the events controller exposes the nested public ticket route.
 
+The authenticated `IntelligenceController` endpoint accepts a chat request and writes newline-delimited SSE activity events. `AgentService` orchestrates the bounded Gemini function-calling loop; `AgentToolRegistry` owns typed tool schemas, permission filtering/rechecks, argument validation, and handlers that delegate to existing Application services. `IntelligenceService` adapts the installed Google GenAI SDK.
+
 ```mermaid
 sequenceDiagram
     participant C as HTTP client
@@ -241,6 +259,7 @@ All controllers use `[ApiController]`, `api/...` route prefixes, and JSON respon
 | `TicketsController` | `/api/events/{eventId}/tickets` | Get/create/update/delete a ticket tier through `ITicketService`. |
 | `RegistrationsController` | `/api/registrations` | Reserve tickets, list mine/all, read one, cancel via DELETE through `IRegistrationService`. |
 | `RolesController` | `/api/roles` | List roles/permissions, create roles, replace a role's permission assignments, and soft-delete custom roles through `IRoleManagementService`. |
+| `IntelligenceController` | `/api/intelligence/response` | Authenticated POST endpoint that streams structured agent activity and assistant output as SSE. |
 
 `Backend.Api.http` is a convenient request collection, but it does not perfectly match the controllers: for example, its `POST .../cancel` example has no corresponding POST action in `RegistrationsController`; the controller's cancel operation is `DELETE /api/registrations/{id}`. `Backend/.http` is a legacy CRM scratchpad and is not an API contract for this application.
 
@@ -255,6 +274,9 @@ All controllers use `[ApiController]`, `api/...` route prefixes, and JSON respon
 * `TicketService` handles ticket tiers, event ownership checks, sales availability, and inventory persistence calls.
 * `RegistrationService` handles reservations, registration ownership, cancellation, and inventory release.
 * `RoleManagementService` creates and soft-deletes custom roles, lists the permission catalog, and replaces role-permission assignments while protecting built-in and caller-assigned roles. User-to-role assignment remains in `UserService`.
+* `AgentService` maintains per-user chat context, handles general conversational questions as well as application requests, runs a bounded Gemini function-calling loop, streams activity events, requires confirmation for sensitive changes, and records tool outcomes.
+* `AgentToolRegistry` exposes operations supported by existing application services; permission-based tools are filtered and rechecked against permission claims, while role-management tools are restricted and rechecked against the authenticated Admin role. Creating a custom role requires confirmation and creates it without permissions.
+* `IntelligenceService` adapts the already-referenced Google GenAI SDK's native function calling and response streaming using the existing `ExternalApi:ModelApiKey` and `ExternalApi:ModelName` configuration keys.
 
 There is no general-purpose object mapper in use: response mapping is written in service methods. `Mapster` is referenced by the Application project but no usage appears in the current source.
 
@@ -298,7 +320,9 @@ Authorization combines built-in role attributes and custom permission policies:
 4. `TokenService` sources permission claims from active, non-deleted roles via `UserRoles -> RolePermissions -> Permissions`.
 5. `PermissionSeeder` creates missing Permission rows from `Permissions` constants during API startup.
 
-Permission constants cover users, tickets, events, registrations, categories, user roles, and role management. `Permissions.GetAll()` uses reflection to enumerate string constants. Permission seeding does **not** create or assign roles, and it does not create `RolePermission` links. `db1.sql` seeds role names; `RolesController` exposes role creation and permission assignment, while an initial role-permission grant still needs to be provisioned by an existing authorized administrator or database setup.
+Permission constants cover users, tickets, events, registrations, and categories; role-management endpoints use the built-in `Admin` role claim rather than role-specific permission constants. `Permissions.GetAll()` uses reflection to enumerate string constants. Permission seeding does **not** create or assign roles, and it does not create `RolePermission` links. `db1.sql` seeds role names; `RolesController` exposes role creation and permission assignment, while an initial role-permission grant still needs to be provisioned by an existing authorized administrator or database setup.
+
+The agent controller requires an authenticated principal. Tool discovery is restricted to that principal's permission claims and, for role-management tools, the Admin role claim; the registry rechecks authorization immediately before each operation. Existing services remain responsible for own-record/resource ownership checks. The model never receives user identity as a tool argument and does not access the database, make arbitrary HTTP calls, or invoke arbitrary application methods. General conversation does not require an application tool. There is no invoice model, service, or permission in the current application, so invoicing is not an available agent operation.
 
 Built-in role checks remain on Admin-only operations in `UsersController`; ticket management uses custom permissions. User role assignment is exposed to Admin users through `UsersController`; it replaces the user's existing `UserRoles` and rejects self-assignment changes. The Admin, Organizer, and Attendee roles cannot be deleted or have their permissions modified. The caller also cannot delete a role assigned to them or change its permissions. Roles and permissions are embedded at token issuance, so changing role/permission associations does not alter an already-issued token's claims.
 
@@ -321,6 +345,7 @@ No `Migrations/` directory or EF migration files are present. The root `db1.sql`
 * `db1.sql` creates the core user, role, category, event, ticket, and registration tables, plus uniqueness/status constraints and base roles.
 * `db2.sql` adds the permission catalog and many-to-many link tables.
 * `db3.sql` removes the legacy `Users.RoleId` and `Permissions.Module` columns.
+* `db5.sql` creates `AgentConversations` and `AgentActionAudits`, including user-scoped JSON conversation/tool history, pending confirmations, and action audit records. Apply this script before using the agent; database changes are not applied automatically at startup.
 
 The entity model reflects the post-adjustment many-to-many role design: `User` has `UserRoles`, not a `RoleId`, and `Permission` has no `Module` property. No startup migration or database-creation step is configured. The database must already exist and have a schema compatible with the model; the startup seeder only inserts missing permission rows.
 
@@ -411,6 +436,7 @@ There is no visible shared Unit of Work or explicit transaction spanning reposit
 | Ticket tiers and inventory | `TicketsController`, `EventsController`, `TicketService` | `ITicketRepository`, `IEventRepository`; `Ticket`, `Event` | Manage ticket tiers under authorized events; publish available sales-window tiers. |
 | Registrations | `RegistrationsController`, `RegistrationService` | `IRegistrationRepository`, `ITicketRepository`; `Registration`, `Ticket`, `Event`, `User` | Register attendee for tickets, enforce ownership and availability, cancel registration, adjust stock. |
 | Role and permission management | `RolesController`, `RoleManagementService` | `IRoleRepository`; `Role`, `Permission`, `RolePermission` | Create roles, list permissions, replace a role's permission set, and soft-delete custom roles with built-in/self-role protections. |
+| AI agent | `IntelligenceController`, `AgentService`, `AgentToolRegistry` | `IAgentConversationRepository`; `AgentConversation`, `AgentActionAudit`; existing role and event/ticket/registration/category services | General conversational responses plus Gemini function calling with permission/role checks, confirmation gates, persisted conversation/tool history, and structured SSE progress events. |
 | Frontend | Event, auth, dashboard, and admin screens | Typed Axios services; Zustand user/permission store | Browses events, reserves tickets, manages owned events/ticket tiers, edits profile, and exposes multi-role assignment and protected role-management tools when allowed. |
 
 ```mermaid
@@ -438,6 +464,8 @@ The arrows represent functional dependencies, not separate deployable services. 
 ## 8. Frontend architecture
 
 The frontend package uses React 19, TypeScript, Vite, React Router, React Query, Zustand, Axios, Tailwind CSS 4, and Lucide icons. `main.tsx` mounts the app with `BrowserRouter` and `QueryClientProvider`. `App.tsx` provides the shared header/footer, public routes, authenticated workspace routes, and permission guards.
+
+The authenticated shell hosts `ChatbotSection`; its typed intelligence service POSTs the bearer token and incrementally parses SSE activity and assistant-response events. The chatbot renders tool progress, failures, follow-up questions, and confirmation controls.
 
 | Route | Responsibility |
 |---|---|
@@ -479,7 +507,7 @@ These are observations about the current source, not conventions to copy:
 4. Permission rows are seeded, but role-permission mappings are not. Role-management endpoints require an existing authorized administrator to make initial assignments.
 5. The auth response includes an empty refresh token; no refresh-token flow is implemented.
 6. Successful API responses use the `ApiResponse` envelope, while validation and exception errors use the separate `ApiError` shape. Status values are strings rather than domain enums. Manual entity-to-DTO mapping is used despite the Mapster dependency.
-7. No backend or frontend test project is present in the solution/tracked source.
+7. Focused backend agent tests are in `Backend.Application.Tests`; the frontend has no automated test project.
 8. `Backend.Api.http` still includes a `POST .../cancel` example that does not match the controller, whose cancellation route is `DELETE /api/registrations/{id}`; treat controllers as the route source of truth.
 
 ## 10. Guidelines for future AI development
@@ -519,6 +547,7 @@ For future changes, the most useful implementation entry points are:
 * Entity model and EF mapping: `Backend/Backend.Domain/Models/`, `Backend/Backend.Infrastructure/Data/AppDbContext.cs`.
 * Queries and writes: `Backend/Backend.Infrastructure/Interfaces/`, `Backend/Backend.Infrastructure/Repositories/`.
 * Role permission rules: `Backend/Backend.Application/Authorization/Permissions.cs` and `Backend/Backend.Api/Authorization/PermissionAuthorizationHandler.cs`.
-* Current schema setup: root `db1.sql`, `db2.sql`, `db3.sql`.
+* Current schema setup: root `db1.sql`, `db2.sql`, `db3.sql`, and `db5.sql` for agent persistence.
+* Agent tools, orchestration, SSE contracts, and persistence: `Backend/Backend.Application/Services/AgentService.cs`, `AgentToolRegistry.cs`, `Backend/Backend.Api/Controllers/IntelligenceController.cs`, and `Backend/Backend.Infrastructure/Repositories/AgentConversationRepository.cs`.
 * Current frontend entry point and route guards: `Frontend/src/main.tsx` and `Frontend/src/App.tsx`; feature screens are under `Frontend/src/features/`, with backend API calls in `Frontend/src/services/`.
 

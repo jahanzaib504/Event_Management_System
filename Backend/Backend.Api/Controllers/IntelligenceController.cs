@@ -1,36 +1,35 @@
-using Backend.Api.Authorization;
-using Backend.Api.Documentation;
-using Backend.Application.Authorization;
-using Backend.Application.Dtos.Api;
-using Backend.Application.Dtos.Role;
+using System.Text.Json;
+using Backend.Application.Dtos.Agent;
 using Backend.Application.Interfaces;
-using Backend.Domain.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+
+namespace Backend.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class IntelligenceController(IIntelligenceService intelligenceService): ControllerBase
+public sealed class IntelligenceController(IAgentService agentService) : ControllerBase
 {
-    [HttpGet("response")]
-    public async Task GetResponseAsync([FromQuery] string prompt)
+    private static readonly JsonSerializerOptions EventJsonOptions = new(JsonSerializerDefaults.Web);
+
+    [HttpPost("response")]
+    [Produces("text/event-stream")]
+    public async Task StreamResponse(
+        [FromBody] AgentChatRequest request,
+        CancellationToken cancellationToken)
     {
         Response.StatusCode = StatusCodes.Status200OK;
-        Response.ContentType = "text/event-stream";
+        Response.ContentType = "text/event-stream; charset=utf-8";
         Response.Headers.CacheControl = "no-cache";
         Response.Headers.Append("X-Accel-Buffering", "no");
 
-        await foreach (var chunk in intelligenceService.GetResponseAsync(
-            prompt))
+        await foreach (var activity in agentService.ProcessAsync(
+            request, cancellationToken).WithCancellation(cancellationToken))
         {
-            var data = System.Text.Json.JsonSerializer.Serialize(chunk);
-
-            await Response.WriteAsync($"data: {data}\n\n");
-            await Response.Body.FlushAsync();
+            var data = JsonSerializer.Serialize(activity, EventJsonOptions);
+            await Response.WriteAsync($"data: {data}\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
         }
-
-        await Response.WriteAsync("data: [DONE]\n\n");
-        await Response.Body.FlushAsync();
     }
 }

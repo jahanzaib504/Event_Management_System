@@ -13,5 +13,6 @@ public interface ICurrentUserService
     string? GetCurrentUserRole();
     string? GetCurrentUserName();
     int? GetCurrentUserRoleId();
-     public bool DoesUserHasPermission(string permission);
+    bool DoesUserHasPermission(string permission);
+    bool DoesUserHasRole(string role);
 }
