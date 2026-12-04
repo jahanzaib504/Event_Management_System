@@ -16,7 +16,6 @@ namespace Backend.Application.Services;
 
 
 public sealed class AgentToolRegistry(
-    ICurrentUserService currentUser,
     IEventService eventService,
     ITicketService ticketService,
     IUserService userService,
@@ -26,11 +25,17 @@ public sealed class AgentToolRegistry(
 {
     public IList<AITool> GetAvailableTools()
     {
-            return userService
-            .GetType()
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(m => m.GetCustomAttribute<DescriptionAttribute>() is not null)
-            .Select(m => (AITool)AIFunctionFactory.Create(m, userService))
-            .ToList();
+        var services = new List<object> { userService, eventService, ticketService, categoryService, roleManagementService };
+        List<AITool> tools = new List<AITool>();
+        foreach (var service in services)
+        {
+            tools.AddRange(
+                service.GetType()
+                    .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    .Where(m => m.GetCustomAttribute<DescriptionAttribute>() is not null)
+                    .Select(m => (AITool)AIFunctionFactory.Create(m, service))
+            );
+        }
+        return tools;
     }
 }

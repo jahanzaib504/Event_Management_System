@@ -11,6 +11,11 @@ using Microsoft.Extensions.Configuration;
 using Mscc.GenerativeAI.Microsoft;
 namespace Backend.Application.Services;
 
+using System.ClientModel;
+using System.ComponentModel;
+using Mscc.GenerativeAI;
+using OpenAI;
+
 public sealed class AgentService(
     IAgentConversationRepository conversationRepository,
     AgentToolRegistry toolRegistry,
@@ -23,30 +28,61 @@ public sealed class AgentService(
     private const int MaxConversationMessages = 40;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    public sealed record MultiplyResult(double Result);
+
+    [Description("Multiplies two numbers together.")]
+    public double Multiply(
+         double firstNumber,
+         double secondNumber) =>
+        firstNumber * secondNumber;
+
     public async IAsyncEnumerable<AgentActivityEvent> ProcessAsync(
         AgentChatRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var conversationId = request.ConversationId ?? Guid.NewGuid();
         var userId = currentUser.GetCurrentUserId() ?? throw new UnauthorizedAccessException("User is not authenticated.");
-        IChatClient client = new GeminiChatClient(
-            apiKey: configuration["ExternalApi:ModelApiKey"]
-                ?? throw new InvalidOperationException("ModelApiKey is not configured."),
+        // IChatClient client = new GeminiChatClient(
+        //     apiKey: configuration["ExternalApi:ModelApiKey"]
+        //         ?? throw new InvalidOperationException("ModelApiKey is not configured."),
+        //     // model: configuration["ExternalApi:ModelName"]
+        //     //     ?? throw new InvalidOperationException("ModelName is not configured.")
+        //     "gemini-3.5-flash-lite"
+        // );
 
-            model: configuration["ExternalApi:ModelName"]
-                ?? throw new InvalidOperationException("ModelName is not configured.")
-        );
-        var agent = new ChatClientAgent(client,
-        new ChatClientAgentOptions
+IChatClient client = new OpenAIClient(
+    new ApiKeyCredential(
+        configuration["ExternalApi:GroqApiKey"]
+        ?? throw new InvalidOperationException("Groq API key is missing.")
+    ),
+    new OpenAIClientOptions
+    {
+        Endpoint = new Uri("https://api.groq.com/openai/v1")
+    })
+    .GetChatClient(
+        "openai/gpt-oss-20b"
+        ?? throw new InvalidOperationException("Model name is missing.")
+    )
+    .AsIChatClient();
+
+var agent = new ChatClientAgent(
+    client,
+    new ChatClientAgentOptions
+    {
+        Name = "Event Management Assistant",
+        Description = "An assistant for managing event management operations.",
+        ChatOptions = new ChatOptions
         {
-            Name = "WeatherAssistant",
-            Description = "You are an AI agent that answers user queries and calls tools on user behalf",
-            ChatOptions = new ChatOptions
-            {
-                Tools = toolRegistry.GetAvailableTools(),
-            }
+            Instructions = """
+                You are an event management assistant.
+
+                When the user asks you to execute a tool, you should call the appropriate tool with the provided arguments.
+                """,
+
+            Tools =
+            toolRegistry.GetAvailableTools()
         }
-        );
+    });
 
         await foreach (AgentResponseUpdate update in agent.RunStreamingAsync(
     request.Message, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
@@ -67,14 +103,32 @@ public sealed class AgentService(
                         break;
 
                     case FunctionResultContent toolResult:
-                        yield return new AgentActivityEvent(
-                            ConversationId: conversationId,
-                            Type: "tool_completed",
-                            Message: $"Tool {toolResult.CallId} returned result: {toolResult.Result}",
-                            Status: "completed",
-                            Timestamp: DateTimeOffset.UtcNow,
-                            ToolName: toolResult.CallId,
-                            Metadata: new { Result = toolResult.Result });
+                        if (toolResult.Exception is not null)
+                        {
+                            logger.LogError(
+                                toolResult.Exception,
+                                "Agent tool call {ToolCallId} failed.",
+                                toolResult.CallId);
+                            yield return new AgentActivityEvent(
+                                ConversationId: conversationId,
+                                Type: "tool_failed",
+                                Message: $"Tool {toolResult.CallId} failed with exception: {toolResult.Exception.Message}",
+                                Status: "failed",
+                                Timestamp: DateTimeOffset.UtcNow,
+                                ToolName: toolResult.CallId,
+                                Metadata: new { Exception = toolResult.Exception.Message });
+                        }
+                        else
+                        {
+                            yield return new AgentActivityEvent(
+                                ConversationId: conversationId,
+                                Type: "tool_completed",
+                                Message: $"Tool {toolResult.CallId} returned result: {toolResult.Result}",
+                                Status: "completed",
+                                Timestamp: DateTimeOffset.UtcNow,
+                                ToolName: toolResult.CallId,
+                                Metadata: new { Result = toolResult.Result });
+                        }
                         break;
 
                     case TextContent text when !string.IsNullOrEmpty(text.Text):
