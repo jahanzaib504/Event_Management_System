@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Backend.Application.Dtos.Events;
 using Backend.Application.Exceptions;
 using Backend.Application.Interfaces;
@@ -12,6 +13,7 @@ public sealed class CategoryService(
     IEventRepository eventRepository,
     ICurrentUserService currentUserService) : ICategoryService
 {
+    [Description("Lists all active event categories.")]
     public async Task<IReadOnlyList<CategoryResponse>> GetCategoriesAsync(CancellationToken cancellationToken) =>
         (await categoryRepository.GetAllAsync(cancellationToken))
             .Where(category => category.IsActive && !category.IsDeleted)
@@ -19,7 +21,10 @@ public sealed class CategoryService(
             .Select(ToResponse)
             .ToArray();
 
-    public async Task<CategoryResponse> GetCategoryAsync(int id, CancellationToken cancellationToken)
+    [Description("Gets an active event category by its identifier.")]
+    public async Task<CategoryResponse> GetCategoryAsync(
+        [Description("The category identifier.")] int id,
+        CancellationToken cancellationToken)
     {
         var category = await categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null || !category.IsActive || category.IsDeleted)
@@ -28,8 +33,9 @@ public sealed class CategoryService(
         return ToResponse(category);
     }
 
+    [Description("Creates an event category.")]
     public async Task<CategoryResponse> CreateCategoryAsync(
-        CategoryUpsertRequest request,
+        [Description("The category name and optional description.")] CategoryUpsertRequest request,
         CancellationToken cancellationToken)
     {
         var name = request.Name.Trim();
@@ -51,9 +57,10 @@ public sealed class CategoryService(
         return ToResponse(category);
     }
 
+    [Description("Updates an existing event category.")]
     public async Task<CategoryResponse> UpdateCategoryAsync(
-        int id,
-        CategoryUpsertRequest request,
+        [Description("The category identifier.")] int id,
+        [Description("The updated category name and optional description.")] CategoryUpsertRequest request,
         CancellationToken cancellationToken)
     {
         var category = await GetActiveCategoryAsync(id, cancellationToken);
@@ -72,7 +79,10 @@ public sealed class CategoryService(
         return ToResponse(category);
     }
 
-    public async Task DeleteCategoryAsync(int id, CancellationToken cancellationToken)
+    [Description("Deletes an event category that is not used by any events.")]
+    public async Task DeleteCategoryAsync(
+        [Description("The category identifier.")] int id,
+        CancellationToken cancellationToken)
     {
         var category = await GetActiveCategoryAsync(id, cancellationToken);
         var (_, eventCount) = await eventRepository.GetPagedAsync(

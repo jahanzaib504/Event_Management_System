@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Backend.Application.Dtos.Role;
 using Backend.Application.Authorization;
 using Backend.Application.Exceptions;
@@ -11,6 +12,7 @@ public sealed class RoleManagementService(
     IRoleRepository roleRepository,
     ICurrentUserService currentUserService) : IRoleManagementService
 {
+    [Description("Lists all roles.")]
     public async Task<IReadOnlyList<RoleResponse>> GetRolesAsync(CancellationToken cancellationToken)
     {
         return (await roleRepository.GetAllAsync(cancellationToken))
@@ -18,13 +20,17 @@ public sealed class RoleManagementService(
             .ToArray();
     }
 
-    public async Task<RoleResponse> GetRoleAsync(int id, CancellationToken cancellationToken)
+    [Description("Gets a role and its permissions by identifier.")]
+    public async Task<RoleResponse> GetRoleAsync(
+        [Description("The role identifier.")] int id,
+        CancellationToken cancellationToken)
     {
         var role = await roleRepository.GetByIdWithPermissionsAsync(id, cancellationToken)
             ?? throw new NotFoundException("Role was not found.");
         return ToResponse(role);
     }
 
+    [Description("Lists all permissions available for roles.")]
     public async Task<IReadOnlyList<PermissionResponse>> GetPermissionsAsync(
         CancellationToken cancellationToken)
     {
@@ -34,8 +40,9 @@ public sealed class RoleManagementService(
             .ToArray();
     }
 
+    [Description("Creates a role with the supplied name and optional description.")]
     public async Task<RoleResponse> CreateRoleAsync(
-        CreateRoleRequest request,
+        [Description("The role name and optional description.")] CreateRoleRequest request,
         CancellationToken cancellationToken)
     {
         var name = request.Name.Trim();
@@ -58,9 +65,10 @@ public sealed class RoleManagementService(
         return ToResponse(role);
     }
 
+    [Description("Replaces the permissions assigned to a role.")]
     public async Task<RoleResponse> SetRolePermissionsAsync(
-        int roleId,
-        SetRolePermissionsRequest request,
+        [Description("The role identifier.")] int roleId,
+        [Description("The permission names to assign to the role.")] SetRolePermissionsRequest request,
         CancellationToken cancellationToken)
     {
         var role = await roleRepository.GetByIdWithPermissionsAsync(roleId, cancellationToken)
@@ -102,7 +110,10 @@ public sealed class RoleManagementService(
             permissions.Select(permission => permission.Name).OrderBy(name => name).ToArray());
     }
 
-    public async Task DeleteRoleAsync(int roleId, CancellationToken cancellationToken)
+    [Description("Deletes a role that is not a default role or assigned to the current user.")]
+    public async Task DeleteRoleAsync(
+        [Description("The role identifier.")] int roleId,
+        CancellationToken cancellationToken)
     {
         var role = await roleRepository.GetByIdWithPermissionsAsync(roleId, cancellationToken)
             ?? throw new NotFoundException("Role was not found.");

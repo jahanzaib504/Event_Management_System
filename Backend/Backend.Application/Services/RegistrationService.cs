@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Backend.Application.Authorization;
 using Backend.Application.Dtos.Events;
 using Backend.Application.Exceptions;
@@ -12,8 +13,9 @@ public sealed class RegistrationService(
     ITicketRepository ticketRepository,
     ICurrentUserService currentUserService) : IRegistrationService
 {
+    [Description("Registers the current user for an available ticket.")]
     public async Task<RegistrationResponse> CreateRegistrationAsync(
-        CreateRegistrationRequest request,
+        [Description("The ticket identifier and number of tickets to register.")] CreateRegistrationRequest request,
         CancellationToken cancellationToken)
     {
         var userId = RequireUserId();
@@ -44,12 +46,14 @@ public sealed class RegistrationService(
         return ToResponse(registration);
     }
 
+    [Description("Lists registrations belonging to the current user.")]
     public async Task<IReadOnlyList<RegistrationResponse>> GetMyRegistrationsAsync(
         CancellationToken cancellationToken) =>
         (await registrationRepository.GetByUserIdAsync(RequireUserId(), cancellationToken))
             .Select(ToResponse)
             .ToArray();
 
+    [Description("Lists all registrations. Requires permission to view registrations.")]
     public async Task<IReadOnlyList<RegistrationResponse>> GetAllRegistrationsAsync(
         CancellationToken cancellationToken)
     {
@@ -59,8 +63,9 @@ public sealed class RegistrationService(
             .ToArray();
     }
 
+    [Description("Gets a registration the current user is allowed to access.")]
     public async Task<RegistrationResponse> GetRegistrationAsync(
-        int id,
+        [Description("The registration identifier.")] int id,
         CancellationToken cancellationToken)
     {
         var registration = await registrationRepository.GetByIdWithDetailsAsync(id, cancellationToken);
@@ -68,8 +73,9 @@ public sealed class RegistrationService(
         return ToResponse(registration!);
     }
 
+    [Description("Cancels a registration the current user is allowed to access.")]
     public async Task<RegistrationResponse> CancelRegistrationAsync(
-        int id,
+        [Description("The registration identifier.")] int id,
         CancellationToken cancellationToken)
     {
         var userId = RequireUserId();

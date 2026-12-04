@@ -20,12 +20,13 @@ public sealed class AgentToolRegistry(
     ITicketService ticketService,
     IUserService userService,
     ICategoryService categoryService,
+    IRegistrationService registrationService,
     IRoleManagementService roleManagementService
     )    
 {
     public IList<AITool> GetAvailableTools()
     {
-        var services = new List<object> { userService, eventService, ticketService, categoryService, roleManagementService };
+        var services = new List<object> { userService, categoryService, roleManagementService,  registrationService, eventService };
         List<AITool> tools = new List<AITool>();
         foreach (var service in services)
         {

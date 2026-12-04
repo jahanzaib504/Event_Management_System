@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Backend.Application.Authorization;
 using Backend.Application.Dtos.Events;
 using Backend.Application.Exceptions;
@@ -15,13 +16,14 @@ public sealed class EventService(
 {
     private static readonly string[] EventStatuses = ["Draft", "Published", "Cancelled", "Completed"];
 
+    [Description("Lists published events with optional search, category, date-range, and pagination filters.")]
     public async Task<IReadOnlyList<EventResponse>> GetPublishedEventsAsync(
-        string? search,
-        int? categoryId,
-        DateTimeOffset? from,
-        DateTimeOffset? to,
-        int page,
-        int pageSize,
+        [Description("Optional text to search in event details.")] string? search,
+        [Description("Optional category identifier to filter by.")] int? categoryId,
+        [Description("Optional inclusive start of the event date range.")] DateTimeOffset? from,
+        [Description("Optional inclusive end of the event date range.")] DateTimeOffset? to,
+        [Description("The page number, starting at 1.")] int page,
+        [Description("The number of events per page, up to 100.")] int pageSize,
         CancellationToken cancellationToken)
     {
         ValidatePaging(page, pageSize);
@@ -42,7 +44,10 @@ public sealed class EventService(
         return events.Select(ToResponse).ToArray();
     }
 
-    public async Task<EventResponse> GetPublishedEventAsync(int id, CancellationToken cancellationToken)
+    [Description("Gets a published event and its ticket details by identifier.")]
+    public async Task<EventResponse> GetPublishedEventAsync(
+        [Description("The event identifier.")] int id,
+        CancellationToken cancellationToken)
     {
         var @event = await eventRepository.GetByIdWithDetailsAsync(id, cancellationToken);
         if (!IsPublished(@event))
@@ -51,6 +56,7 @@ public sealed class EventService(
         return ToResponse(@event!);
     }
 
+    [Description("Lists events the current user is allowed to manage.")]
     public async Task<IReadOnlyList<EventResponse>> GetManagedEventsAsync(CancellationToken cancellationToken)
     {
         var canViewAll = currentUserService.DoesUserHasPermission(Permissions.Events.View);
@@ -65,15 +71,19 @@ public sealed class EventService(
             .ToArray();
     }
 
-    public async Task<EventResponse> GetManagedEventAsync(int id, CancellationToken cancellationToken)
+    [Description("Gets an event the current user is allowed to manage.")]
+    public async Task<EventResponse> GetManagedEventAsync(
+        [Description("The event identifier.")] int id,
+        CancellationToken cancellationToken)
     {
         var @event = await eventRepository.GetByIdWithDetailsAsync(id, cancellationToken);
         EnsureCanManage(@event, Permissions.Events.View);
         return ToResponse(@event!);
     }
 
+    [Description("Creates a draft event for the current organizer.")]
     public async Task<EventResponse> CreateEventAsync(
-        EventUpsertRequest request,
+        [Description("The event title, description, location, category, and schedule.")] EventUpsertRequest request,
         CancellationToken cancellationToken)
     {
         ValidateEventTimes(request.StartTime, request.EndTime);
@@ -105,9 +115,10 @@ public sealed class EventService(
         return ToResponse(await eventRepository.AddAsync(@event, cancellationToken));
     }
 
+    [Description("Updates an event the current user is allowed to manage.")]
     public async Task<EventResponse> UpdateEventAsync(
-        int id,
-        EventUpsertRequest request,
+        [Description("The event identifier.")] int id,
+        [Description("The updated event details and schedule.")] EventUpsertRequest request,
         CancellationToken cancellationToken)
     {
         var userId = RequireUserId();
@@ -134,9 +145,10 @@ public sealed class EventService(
         return ToResponse(@event);
     }
 
+    [Description("Changes a managed event's status to Draft, Published, Cancelled, or Completed.")]
     public async Task<EventResponse> UpdateEventStatusAsync(
-        int id,
-        string status,
+        [Description("The event identifier.")] int id,
+        [Description("The new event status.")] string status,
         CancellationToken cancellationToken)
     {
         var @event = await GetManagedEventEntityAsync(id, Permissions.Events.Update, cancellationToken);
@@ -151,7 +163,10 @@ public sealed class EventService(
         return ToResponse(@event);
     }
 
-    public async Task DeleteEventAsync(int id, CancellationToken cancellationToken)
+    [Description("Soft-deletes an event the current user is allowed to manage.")]
+    public async Task DeleteEventAsync(
+        [Description("The event identifier.")] int id,
+        CancellationToken cancellationToken)
     {
         var userId = RequireUserId();
         var @event = await GetManagedEventEntityAsync(id, Permissions.Events.Delete, cancellationToken);

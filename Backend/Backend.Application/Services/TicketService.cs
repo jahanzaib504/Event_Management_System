@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Backend.Application.Authorization;
 using Backend.Application.Dtos.Events;
 using Backend.Application.Exceptions;
@@ -12,8 +13,9 @@ public sealed class TicketService(
     ITicketRepository ticketRepository,
     ICurrentUserService currentUserService) : ITicketService
 {
+    [Description("Lists active tickets for a published event.")]
     public async Task<IReadOnlyList<TicketResponse>> GetPublishedTicketsAsync(
-        int eventId,
+        [Description("The event identifier.")] int eventId,
         CancellationToken cancellationToken)
     {
         var @event = await eventRepository.GetByIdAsync(eventId, cancellationToken);
@@ -27,9 +29,10 @@ public sealed class TicketService(
         return tickets.Select(ToResponse).ToArray();
     }
 
+    [Description("Gets a ticket for an event the current user is allowed to manage.")]
     public async Task<TicketResponse> GetManagedTicketAsync(
-        int eventId,
-        int ticketId,
+        [Description("The event identifier.")] int eventId,
+        [Description("The ticket identifier.")] int ticketId,
         CancellationToken cancellationToken)
     {
         await GetManagedEventAsync(eventId, Permissions.Tickets.View, cancellationToken);
@@ -40,9 +43,10 @@ public sealed class TicketService(
         return ToResponse(ticket);
     }
 
+    [Description("Creates a ticket for an event the current user is allowed to manage.")]
     public async Task<TicketResponse> CreateTicketAsync(
-        int eventId,
-        TicketUpsertRequest request,
+        [Description("The event identifier.")] int eventId,
+        [Description("The ticket name, price, quantity, and optional sales dates.")] TicketUpsertRequest request,
         CancellationToken cancellationToken)
     {
         var @event = await GetManagedEventAsync(eventId, Permissions.Events.Update, cancellationToken);
@@ -64,10 +68,11 @@ public sealed class TicketService(
         return ToResponse(ticket);
     }
 
+    [Description("Updates a ticket for an event the current user is allowed to manage.")]
     public async Task<TicketResponse> UpdateTicketAsync(
-        int eventId,
-        int ticketId,
-        TicketUpsertRequest request,
+        [Description("The event identifier.")] int eventId,
+        [Description("The ticket identifier.")] int ticketId,
+        [Description("The updated ticket name, price, quantity, and optional sales dates.")] TicketUpsertRequest request,
         CancellationToken cancellationToken)
     {
         await GetManagedEventAsync(eventId, Permissions.Tickets.Update, cancellationToken);
@@ -83,9 +88,10 @@ public sealed class TicketService(
         return ToResponse(ticket);
     }
 
+    [Description("Soft-deletes a ticket from an event the current user is allowed to manage.")]
     public async Task DeleteTicketAsync(
-        int eventId,
-        int ticketId,
+        [Description("The event identifier.")] int eventId,
+        [Description("The ticket identifier.")] int ticketId,
         CancellationToken cancellationToken)
     {
         await GetManagedEventAsync(eventId, Permissions.Tickets.Delete, cancellationToken);
