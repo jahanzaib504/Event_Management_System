@@ -71,16 +71,24 @@ var agent = new ChatClientAgent(
     {
         Name = "Event Management Assistant",
         Description = "An assistant for managing event management operations.",
+
+
         ChatOptions = new ChatOptions
         {
             Instructions = """
                 You are an event management assistant.
 
-                When the user asks you to execute a tool, you should call the appropriate tool with the provided arguments.
+                When a tool execution fails:
+                - Analyze the error message.
+                - If a tool result has Success=false, treat the operation as failed.
+                - Take a different, safe recovery action only when it can address the cause.
+                - Otherwise tell the user the action could not be completed and give the reason.
+                - Ask the user for additional information when needed.
+                - Never claim an operation succeeded if it failed.
+                - Never repeat a failed tool call with the same arguments.
                 """,
 
-            Tools =
-            toolRegistry.GetAvailableTools()
+            Tools = toolRegistry.GetAvailableTools()
         }
     });
 
@@ -117,6 +125,21 @@ var agent = new ChatClientAgent(
                                 Timestamp: DateTimeOffset.UtcNow,
                                 ToolName: toolResult.CallId,
                                 Metadata: new { Exception = toolResult.Exception.Message });
+                        }
+                        else if (toolResult.Result is IAgentToolResult { Success: false } failedResult)
+                        {
+                            logger.LogWarning(
+                                "Agent tool call {ToolCallId} returned a failure: {Message}",
+                                toolResult.CallId,
+                                failedResult.Message);
+                            yield return new AgentActivityEvent(
+                                ConversationId: conversationId,
+                                Type: "tool_failed",
+                                Message: failedResult.Message,
+                                Status: "failed",
+                                Timestamp: DateTimeOffset.UtcNow,
+                                ToolName: toolResult.CallId,
+                                Metadata: new { Error = failedResult.Message });
                         }
                         else
                         {
