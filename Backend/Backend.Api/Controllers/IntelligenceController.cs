@@ -32,4 +32,15 @@ public sealed class IntelligenceController(IAgentService agentService) : Control
             await Response.Body.FlushAsync(cancellationToken);
         }
     }
+    [HttpPost("transcribe")]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<string> TranscribeAudio(
+        [FromForm] AgentVoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var text = await agentService.TranscribeAudioAsync(request, cancellationToken);
+        return text;
+    }
 }

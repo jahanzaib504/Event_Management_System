@@ -15,6 +15,7 @@ using System.ClientModel;
 using System.ComponentModel;
 using Mscc.GenerativeAI;
 using OpenAI;
+using OpenAI.Audio;
 
 public sealed class AgentService(
     IAgentConversationRepository conversationRepository,
@@ -50,32 +51,32 @@ public sealed class AgentService(
         //     "gemini-3.5-flash-lite"
         // );
 
-IChatClient client = new OpenAIClient(
-    new ApiKeyCredential(
-        configuration["ExternalApi:GroqApiKey"]
-        ?? throw new InvalidOperationException("Groq API key is missing.")
-    ),
-    new OpenAIClientOptions
-    {
-        Endpoint = new Uri("https://api.groq.com/openai/v1")
-    })
-    .GetChatClient(
-        "openai/gpt-oss-20b"
-        ?? throw new InvalidOperationException("Model name is missing.")
-    )
-    .AsIChatClient();
+        IChatClient client = new OpenAIClient(
+            new ApiKeyCredential(
+                configuration["ExternalApi:GroqApiKey"]
+                ?? throw new InvalidOperationException("Groq API key is missing.")
+            ),
+            new OpenAIClientOptions
+            {
+                Endpoint = new Uri("https://api.groq.com/openai/v1")
+            })
+            .GetChatClient(
+                "openai/gpt-oss-20b"
+                ?? throw new InvalidOperationException("Model name is missing.")
+            )
+            .AsIChatClient();
 
-var agent = new ChatClientAgent(
-    client,
-    new ChatClientAgentOptions
-    {
-        Name = "Event Management Assistant",
-        Description = "An assistant for managing event management operations.",
+        var agent = new ChatClientAgent(
+            client,
+            new ChatClientAgentOptions
+            {
+                Name = "Event Management Assistant",
+                Description = "An assistant for managing event management operations.",
 
 
-        ChatOptions = new ChatOptions
-        {
-            Instructions = """
+                ChatOptions = new ChatOptions
+                {
+                    Instructions = """
                 You are an event management assistant.
 
                 When a tool execution fails:
@@ -88,9 +89,9 @@ var agent = new ChatClientAgent(
                 - Never repeat a failed tool call with the same arguments.
                 """,
 
-            Tools = toolRegistry.GetAvailableTools()
-        }
-    });
+                    Tools = toolRegistry.GetAvailableTools()
+                }
+            });
 
         await foreach (AgentResponseUpdate update in agent.RunStreamingAsync(
     request.Message, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
@@ -173,5 +174,45 @@ var agent = new ChatClientAgent(
             Message: "Request completed.",
             Status: "completed",
             Timestamp: DateTimeOffset.UtcNow);
+    }
+
+    public async Task<string> TranscribeAudioAsync(
+        AgentVoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+
+        if(request.VoiceData == null || request.VoiceData.Length == 0)
+        {
+            throw new ArgumentException("Voice data is required.", nameof(request.VoiceData));
+        }
+        if(request.VoiceData.Length > 10 * 1024 * 1024) // 10 MB limit
+        {
+            throw new ArgumentException("Voice data exceeds the maximum allowed size of 10 MB.", nameof(request.VoiceData));
+        }
+        if(request.VoiceData.ContentType != "audio/wav" && request.VoiceData.ContentType != "audio/mpeg")
+        {
+            throw new ArgumentException("Unsupported audio format. Only WAV and MP3 are supported.", nameof(request.VoiceData));
+        }
+
+        var options = new OpenAIClientOptions
+        {
+            Endpoint = new Uri("https://api.groq.com/openai/v1")
+        };
+
+        var credential = new ApiKeyCredential(configuration["ExternalApi:GroqApiKey"]
+            ?? throw new InvalidOperationException("Groq API key is missing."));
+
+        // 1. Speech-to-Text on Groq (Whisper)
+        var sttClient = new AudioClient(
+            model: "whisper-large-v3",
+            credential: credential,
+            options: options
+        );
+        using var audioStream = request.VoiceData.OpenReadStream();
+
+        AudioTranscription transcription = await sttClient.TranscribeAudioAsync(audioStream, request.VoiceData.FileName, cancellationToken: cancellationToken);
+        logger.LogInformation("Transcription result: {Transcription}", transcription.Text);
+
+        return transcription.Text;
     }
 }
