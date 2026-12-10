@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Backend.Domain.Models;
 namespace Backend.Infrastructure.Data;
 
-
 public partial class AppDbContext : DbContext
 {
     public AppDbContext()
@@ -18,9 +17,9 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Category> Categories { get; set; }
 
-    public virtual DbSet<AgentConversation> AgentConversations { get; set; }
+    public virtual DbSet<Conversation> Conversations { get; set; }
 
-    public virtual DbSet<AgentActionAudit> AgentActionAudits { get; set; }
+    public virtual DbSet<ConversationMessage> ConversationMessages { get; set; }
 
     public virtual DbSet<Event> Events { get; set; }
 
@@ -40,43 +39,50 @@ public partial class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<AgentConversation>(entity =>
-        {
-            entity.HasKey(conversation => conversation.Id);
-            entity.Property(conversation => conversation.HistoryJson).IsRequired();
-            entity.Property(conversation => conversation.ToolHistoryJson).IsRequired();
-            entity.Property(conversation => conversation.PendingActionJson);
-            entity.Property(conversation => conversation.CreatedAt).HasDefaultValueSql("(getutcdate())");
-            entity.Property(conversation => conversation.UpdatedAt).HasDefaultValueSql("(getutcdate())");
-            entity.HasOne<User>()
-                .WithMany()
-                .HasForeignKey(conversation => conversation.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(conversation => new { conversation.UserId, conversation.UpdatedAt });
-        });
-
-        modelBuilder.Entity<AgentActionAudit>(entity =>
-        {
-            entity.HasKey(audit => audit.Id);
-            entity.Property(audit => audit.ToolName).HasMaxLength(100).IsRequired();
-            entity.Property(audit => audit.Status).HasMaxLength(32).IsRequired();
-            entity.Property(audit => audit.CreatedAt).HasDefaultValueSql("(getutcdate())");
-            entity.HasOne<AgentConversation>()
-                .WithMany()
-                .HasForeignKey(audit => audit.ConversationId)
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(audit => new { audit.UserId, audit.CreatedAt });
-        });
-
         modelBuilder.Entity<Category>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("PK__Categori__3214EC07017A06FB");
 
-            
+            entity.HasIndex(e => e.Name, "IX_Categories_Name")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
             entity.Property(e => e.Name).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<Conversation>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK__Conversa__3214EC0730A0F35F");
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.Title)
+                .HasMaxLength(100)
+                .IsUnicode(false);
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("(sysutcdatetime())");
+
+            entity.HasOne(d => d.User).WithMany(p => p.Conversations)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Conversation_User");
+        });
+
+        modelBuilder.Entity<ConversationMessage>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK__Conversa__3214EC075106FCEF");
+
+            entity.HasIndex(e => new { e.ConversationId, e.Seq }, "UQ_ConversationMessage_Seq").IsUnique();
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.Role)
+                .HasMaxLength(50)
+                .IsUnicode(false);
+
+            entity.HasOne(d => d.Conversation).WithMany(p => p.ConversationMessages)
+                .HasForeignKey(d => d.ConversationId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_ConversationMessage_Conversation");
         });
 
         modelBuilder.Entity<Event>(entity =>
@@ -139,7 +145,9 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Roles__3214EC077918932F");
 
-            
+            entity.HasIndex(e => e.Name, "IX_Roles_Name")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.Description).HasMaxLength(255);
@@ -180,7 +188,9 @@ public partial class AppDbContext : DbContext
         {
             entity.HasKey(e => e.Id).HasName("PK__Users__3214EC075ED0C2CA");
 
-            
+            entity.HasIndex(e => e.Email, "IX_Users_Email")
+                .IsUnique()
+                .HasFilter("([IsDeleted]=(0))");
 
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("(getutcdate())");
             entity.Property(e => e.Email).HasMaxLength(150);
@@ -205,7 +215,8 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_UserRoles_Users");
         });
 
-        OnModelCreatingPartial(modelBuilder);
     }
 
+    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }
+

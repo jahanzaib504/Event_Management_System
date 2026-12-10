@@ -13,12 +13,14 @@ namespace Backend.Application.Services;
 
 using System.ClientModel;
 using System.ComponentModel;
+using Backend.Domain.Models;
 using Mscc.GenerativeAI;
 using OpenAI;
 using OpenAI.Audio;
 
 public sealed class AgentService(
-    IAgentConversationRepository conversationRepository,
+    ConversationRepository conversationRepository,
+    ConversationMessageRepository conversationMessageRepository,
     AgentToolRegistry toolRegistry,
     ICurrentUserService currentUser,
     ILogger<AgentService> logger,
@@ -29,27 +31,27 @@ public sealed class AgentService(
     private const int MaxConversationMessages = 40;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public sealed record MultiplyResult(double Result);
-
-    [Description("Multiplies two numbers together.")]
-    public double Multiply(
-         double firstNumber,
-         double secondNumber) =>
-        firstNumber * secondNumber;
 
     public async IAsyncEnumerable<AgentActivityEvent> ProcessAsync(
         AgentChatRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var conversationId = request.ConversationId ?? Guid.NewGuid();
+        Conversation? conversation;
+        if (request.ConversationId != null)
+        {
+            conversation = await conversationRepository.GetByIdAsync(request.ConversationId.Value);
+            if (conversation == null)
+            {
+                throw new InvalidOperationException("Conversation not found.");
+            }
+            if (conversation.UserId != currentUser.GetCurrentUserId())
+            {
+                throw new UnauthorizedAccessException("User does not have access to this conversation.");
+            }
+            
+        }
+
         var userId = currentUser.GetCurrentUserId() ?? throw new UnauthorizedAccessException("User is not authenticated.");
-        // IChatClient client = new GeminiChatClient(
-        //     apiKey: configuration["ExternalApi:ModelApiKey"]
-        //         ?? throw new InvalidOperationException("ModelApiKey is not configured."),
-        //     // model: configuration["ExternalApi:ModelName"]
-        //     //     ?? throw new InvalidOperationException("ModelName is not configured.")
-        //     "gemini-3.5-flash-lite"
-        // );
 
         IChatClient client = new OpenAIClient(
             new ApiKeyCredential(
@@ -65,6 +67,25 @@ public sealed class AgentService(
                 ?? throw new InvalidOperationException("Model name is missing.")
             )
             .AsIChatClient();
+        // If conversationId is null, create a new conversation and assign its ID to the request and generate title using llm
+        var response = await client.GetResponseAsync(
+            $"Generate a short title (3-6 words) for this prompt: {request.Message}. Return only the title, without 'Title:' or quotation marks.",
+            cancellationToken: cancellationToken
+        );
+
+        string title = response.Text?.Trim() ?? "New Conversation";
+        
+        if (request.ConversationId == null)
+        {
+            conversation = await conversationRepository.CreateAsync(new Conversation
+            {
+                UserId = userId,
+                Title = title
+            });
+        }
+
+        int conversationId;
+
 
         var agent = new ChatClientAgent(
             client,
@@ -181,15 +202,15 @@ public sealed class AgentService(
         CancellationToken cancellationToken)
     {
 
-        if(request.VoiceData == null || request.VoiceData.Length == 0)
+        if (request.VoiceData == null || request.VoiceData.Length == 0)
         {
             throw new ArgumentException("Voice data is required.", nameof(request.VoiceData));
         }
-        if(request.VoiceData.Length > 10 * 1024 * 1024) // 10 MB limit
+        if (request.VoiceData.Length > 10 * 1024 * 1024) // 10 MB limit
         {
             throw new ArgumentException("Voice data exceeds the maximum allowed size of 10 MB.", nameof(request.VoiceData));
         }
-        if(request.VoiceData.ContentType != "audio/wav" && request.VoiceData.ContentType != "audio/mpeg")
+        if (request.VoiceData.ContentType != "audio/wav" && request.VoiceData.ContentType != "audio/mpeg")
         {
             throw new ArgumentException("Unsupported audio format. Only WAV and MP3 are supported.", nameof(request.VoiceData));
         }

@@ -7,11 +7,11 @@ public sealed record AgentChatRequest
     [Required, StringLength(4000, MinimumLength = 1)]
     public required string Message { get; init; }
 
-    public Guid? ConversationId { get; init; }
+    public int? ConversationId { get; init; }
 }
 
 public sealed record AgentActivityEvent(
-    Guid ConversationId,
+    int ConversationId,
     string Type,
     string Message,
     string Status,
