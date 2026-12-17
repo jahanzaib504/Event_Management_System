@@ -55,8 +55,8 @@ public sealed class AgentService(
             {
                 throw new UnauthorizedException("User does not have access to this conversation.");
             }
-            
-        }  
+
+        }
         else
         {
             // If conversationId is empty. Create a new conversation and generate title using llm
@@ -71,7 +71,7 @@ public sealed class AgentService(
 
         int conversationId = conversation?.Id ?? 0;
 
-        await foreach(var item in RunAgentLoop(request, conversationId, userId, cancellationToken))
+        await foreach (var item in RunAgentLoop(request, conversationId, userId, cancellationToken))
         {
             yield return item;
         }
@@ -114,12 +114,25 @@ public sealed class AgentService(
 
         return response.Text?.Trim() ?? "New Conversation";
     }
-    private async IAsyncEnumerable<AgentActivityEvent> RunAgentLoop(AgentChatRequest request, int conversationId, int userId,[EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<AgentActivityEvent> RunAgentLoop(AgentChatRequest request, int conversationId, int userId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        
+        var repoMessages = await conversationMessageRepository.GetByConversationIdAsync(conversationId);
 
+        List<ChatMessage> history = repoMessages
+            .Select(t => new ChatMessage(new ChatRole(t.Role), t.Text))
+            .ToList();
+
+        AgentSession session = await chatClientAgent.CreateSessionAsync();
+
+        if (session.GetService<IList<ChatMessage>>() is { } threadMessages)
+        {
+            foreach (ChatMessage message in history)
+            {
+                threadMessages.Add(message);
+            }
+        }
         await foreach (AgentResponseUpdate update in chatClientAgent.RunStreamingAsync(
-    request.Message, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
+    request.Message, session, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
         {
             foreach (AIContent content in update.Contents)
             {

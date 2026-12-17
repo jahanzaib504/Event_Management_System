@@ -17,7 +17,10 @@ public class ConversationMessageRepository(AppDbContext appDbContext) : IConvers
     {
         return await appDbContext.ConversationMessages.FindAsync(id);
     }
-
+    public async Task<IEnumerable<ConversationMessage>> GetByConversationIdAsync(int conversationId)
+    {
+        return await appDbContext.ConversationMessages.Where(t=>t.ConversationId==conversationId).ToListAsync();
+    }
     public async Task<IEnumerable<ConversationMessage>> GetAllAsync()
     {
         return await appDbContext.ConversationMessages.ToListAsync();

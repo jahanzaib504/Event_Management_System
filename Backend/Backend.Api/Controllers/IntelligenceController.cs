@@ -14,7 +14,6 @@ public sealed class IntelligenceController(IAgentService agentService) : Control
     private static readonly JsonSerializerOptions EventJsonOptions = new(JsonSerializerDefaults.Web);
 
     [HttpPost("response")]
-    [Produces("text/event-stream")]
     public async Task StreamResponse(
         [FromBody] AgentChatRequest request,
         CancellationToken cancellationToken)

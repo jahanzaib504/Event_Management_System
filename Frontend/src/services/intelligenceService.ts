@@ -12,7 +12,7 @@ export type AgentActivityType =
   | "completed";
 
 export interface AgentActivityEvent {
-  conversationId: string;
+  conversationId: number;
   type: AgentActivityType;
   message: string;
   status: "running" | "streaming" | "waiting" | "completed" | "failed";
@@ -27,7 +27,7 @@ export interface AgentActivityEvent {
 
 interface AgentChatRequest {
   message: string;
-  conversationId: string;
+  conversationId?: number;
 }
 
 function getErrorMessage(data: unknown, fallback: string): string {
@@ -55,7 +55,7 @@ function parseEvent(payload: string): AgentActivityEvent {
 
 export async function streamAgentMessage(
   message: string,
-  conversationId: string,
+  conversationId: number | undefined,
   onEvent: (event: AgentActivityEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -93,7 +93,7 @@ export async function streamAgentMessage(
   if (!response.body) throw new Error("The assistant stream is unavailable.");
 
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8");
   let buffer = "";
   let terminalEvent = false;
 
