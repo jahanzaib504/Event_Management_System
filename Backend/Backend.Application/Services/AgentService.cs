@@ -13,12 +13,16 @@ namespace Backend.Application.Services;
 
 using System.ClientModel;
 using System.ComponentModel;
+using Backend.Application.Exceptions;
 using Backend.Domain.Models;
 using Mscc.GenerativeAI;
 using OpenAI;
 using OpenAI.Audio;
 
 public sealed class AgentService(
+    IChatClient chatClient,
+    AudioClient audioClient,
+    ChatClientAgent chatClientAgent,
     ConversationRepository conversationRepository,
     ConversationMessageRepository conversationMessageRepository,
     AgentToolRegistry toolRegistry,
@@ -36,6 +40,9 @@ public sealed class AgentService(
         AgentChatRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+
+        var userId = currentUser.GetCurrentUserId() ?? throw new UnauthorizedAccessException("User is not authenticated.");
+
         Conversation? conversation;
         if (request.ConversationId != null)
         {
@@ -46,37 +53,15 @@ public sealed class AgentService(
             }
             if (conversation.UserId != currentUser.GetCurrentUserId())
             {
-                throw new UnauthorizedAccessException("User does not have access to this conversation.");
+                throw new UnauthorizedException("User does not have access to this conversation.");
             }
             
-        }
-
-        var userId = currentUser.GetCurrentUserId() ?? throw new UnauthorizedAccessException("User is not authenticated.");
-
-        IChatClient client = new OpenAIClient(
-            new ApiKeyCredential(
-                configuration["ExternalApi:GroqApiKey"]
-                ?? throw new InvalidOperationException("Groq API key is missing.")
-            ),
-            new OpenAIClientOptions
-            {
-                Endpoint = new Uri("https://api.groq.com/openai/v1")
-            })
-            .GetChatClient(
-                "openai/gpt-oss-20b"
-                ?? throw new InvalidOperationException("Model name is missing.")
-            )
-            .AsIChatClient();
-        // If conversationId is null, create a new conversation and assign its ID to the request and generate title using llm
-        var response = await client.GetResponseAsync(
-            $"Generate a short title (3-6 words) for this prompt: {request.Message}. Return only the title, without 'Title:' or quotation marks.",
-            cancellationToken: cancellationToken
-        );
-
-        string title = response.Text?.Trim() ?? "New Conversation";
-        
-        if (request.ConversationId == null)
+        }  
+        else
         {
+            // If conversationId is empty. Create a new conversation and generate title using llm
+            string title = await GenerateTitle(request.Message, cancellationToken);
+
             conversation = await conversationRepository.CreateAsync(new Conversation
             {
                 UserId = userId,
@@ -84,37 +69,56 @@ public sealed class AgentService(
             });
         }
 
-        int conversationId;
+        int conversationId = conversation?.Id ?? 0;
 
+        await foreach(var item in RunAgentLoop(request, conversationId, userId, cancellationToken))
+        {
+            yield return item;
+        }
+    }
 
-        var agent = new ChatClientAgent(
-            client,
-            new ChatClientAgentOptions
-            {
-                Name = "Event Management Assistant",
-                Description = "An assistant for managing event management operations.",
+    public async Task<string> TranscribeAudioAsync(
+        AgentVoiceRequest request,
+        CancellationToken cancellationToken)
+    {
 
+        if (request.VoiceData == null || request.VoiceData.Length == 0)
+        {
+            throw new ArgumentException("Voice data is required.", nameof(request.VoiceData));
+        }
 
-                ChatOptions = new ChatOptions
-                {
-                    Instructions = """
-                You are an event management assistant.
+        if (request.VoiceData.Length > 10 * 1024 * 1024) // 10 MB limit
+        {
+            throw new ArgumentException("Voice data exceeds the maximum allowed size of 10 MB.", nameof(request.VoiceData));
+        }
 
-                When a tool execution fails:
-                - Analyze the error message.
-                - If a tool result has Success=false, treat the operation as failed.
-                - Take a different, safe recovery action only when it can address the cause.
-                - Otherwise tell the user the action could not be completed and give the reason.
-                - Ask the user for additional information when needed.
-                - Never claim an operation succeeded if it failed.
-                - Never repeat a failed tool call with the same arguments.
-                """,
+        if (request.VoiceData.ContentType != "audio/wav" && request.VoiceData.ContentType != "audio/mpeg")
+        {
+            throw new ArgumentException("Unsupported audio format. Only WAV and MP3 are supported.", nameof(request.VoiceData));
+        }
 
-                    Tools = toolRegistry.GetAvailableTools()
-                }
-            });
+        using var audioStream = request.VoiceData.OpenReadStream();
 
-        await foreach (AgentResponseUpdate update in agent.RunStreamingAsync(
+        AudioTranscription transcription = await audioClient.TranscribeAudioAsync(audioStream, request.VoiceData.FileName, cancellationToken: cancellationToken);
+        logger.LogInformation("Transcription result: {Transcription}", transcription.Text);
+
+        return transcription.Text;
+    }
+
+    private async Task<string> GenerateTitle(string message, CancellationToken cancellationToken)
+    {
+        var response = await chatClient.GetResponseAsync(
+            $"Generate a short title (3-6 words) for this prompt: {message}. Return only the title, without 'Title:' or quotation marks.",
+            cancellationToken: cancellationToken
+        );
+
+        return response.Text?.Trim() ?? "New Conversation";
+    }
+    private async IAsyncEnumerable<AgentActivityEvent> RunAgentLoop(AgentChatRequest request, int conversationId, int userId,[EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        
+
+        await foreach (AgentResponseUpdate update in chatClientAgent.RunStreamingAsync(
     request.Message, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
         {
             foreach (AIContent content in update.Contents)
@@ -195,45 +199,6 @@ public sealed class AgentService(
             Message: "Request completed.",
             Status: "completed",
             Timestamp: DateTimeOffset.UtcNow);
-    }
 
-    public async Task<string> TranscribeAudioAsync(
-        AgentVoiceRequest request,
-        CancellationToken cancellationToken)
-    {
-
-        if (request.VoiceData == null || request.VoiceData.Length == 0)
-        {
-            throw new ArgumentException("Voice data is required.", nameof(request.VoiceData));
-        }
-        if (request.VoiceData.Length > 10 * 1024 * 1024) // 10 MB limit
-        {
-            throw new ArgumentException("Voice data exceeds the maximum allowed size of 10 MB.", nameof(request.VoiceData));
-        }
-        if (request.VoiceData.ContentType != "audio/wav" && request.VoiceData.ContentType != "audio/mpeg")
-        {
-            throw new ArgumentException("Unsupported audio format. Only WAV and MP3 are supported.", nameof(request.VoiceData));
-        }
-
-        var options = new OpenAIClientOptions
-        {
-            Endpoint = new Uri("https://api.groq.com/openai/v1")
-        };
-
-        var credential = new ApiKeyCredential(configuration["ExternalApi:GroqApiKey"]
-            ?? throw new InvalidOperationException("Groq API key is missing."));
-
-        // 1. Speech-to-Text on Groq (Whisper)
-        var sttClient = new AudioClient(
-            model: "whisper-large-v3",
-            credential: credential,
-            options: options
-        );
-        using var audioStream = request.VoiceData.OpenReadStream();
-
-        AudioTranscription transcription = await sttClient.TranscribeAudioAsync(audioStream, request.VoiceData.FileName, cancellationToken: cancellationToken);
-        logger.LogInformation("Transcription result: {Transcription}", transcription.Text);
-
-        return transcription.Text;
     }
 }
