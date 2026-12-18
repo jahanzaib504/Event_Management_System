@@ -3,18 +3,19 @@ using System.Text;
 using System.Text.Json;
 using Backend.Application.Dtos.Agent;
 using Backend.Application.Interfaces;
-using Backend.Infrastructure.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
 using Mscc.GenerativeAI.Microsoft;
 namespace Backend.Application.Services;
 
 using System.ClientModel;
 using System.ComponentModel;
+using Backend.Application.Dtos.Conversation;
+using Backend.Application.Dtos.Other;
 using Backend.Application.Exceptions;
 using Backend.Domain.Models;
+using Backend.Infrastructure.Interfaces;
 using Mscc.GenerativeAI;
 using OpenAI;
 using OpenAI.Audio;
@@ -23,12 +24,10 @@ public sealed class AgentService(
     IChatClient chatClient,
     AudioClient audioClient,
     ChatClientAgent chatClientAgent,
-    ConversationRepository conversationRepository,
-    ConversationMessageRepository conversationMessageRepository,
-    AgentToolRegistry toolRegistry,
+    IConversationRepository conversationRepository,
+    IConversationMessageRepository conversationMessageRepository,
     ICurrentUserService currentUser,
-    ILogger<AgentService> logger,
-    IConfiguration configuration) : IAgentService
+    ILogger<AgentService> logger) : IAgentService
 {
     private const int MaxAgentTurns = 6;
     private const int MaxToolCalls = 6;
@@ -41,37 +40,34 @@ public sealed class AgentService(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
 
-        var userId = currentUser.GetCurrentUserId() ?? throw new UnauthorizedAccessException("User is not authenticated.");
+        var userId = currentUser.GetCurrentUserId()
+            ?? throw new UnauthorizedException("User is not authenticated.");
 
         Conversation? conversation;
         if (request.ConversationId != null)
         {
-            conversation = await conversationRepository.GetByIdAsync(request.ConversationId.Value);
+            conversation = await conversationRepository.GetByIdAsync(
+                request.ConversationId.Value,
+                cancellationToken);
             if (conversation == null)
-            {
-                throw new InvalidOperationException("Conversation not found.");
-            }
-            if (conversation.UserId != currentUser.GetCurrentUserId())
-            {
-                throw new UnauthorizedException("User does not have access to this conversation.");
-            }
-
+                throw new NotFoundException("Conversation was not found.");
+            EnsureOwnedByCurrentUser(conversation, userId);
         }
         else
         {
-            // If conversationId is empty. Create a new conversation and generate title using llm
             string title = await GenerateTitle(request.Message, cancellationToken);
 
             conversation = await conversationRepository.CreateAsync(new Conversation
             {
                 UserId = userId,
                 Title = title
-            });
+            }, cancellationToken);
         }
 
-        int conversationId = conversation?.Id ?? 0;
+        int conversationId = conversation.Id;
 
-        await foreach (var item in RunAgentLoop(request, conversationId, userId, cancellationToken))
+        await foreach (var item in RunAgentLoop(request, conversationId, cancellationToken)
+            .WithCancellation(cancellationToken))
         {
             yield return item;
         }
@@ -112,15 +108,31 @@ public sealed class AgentService(
             cancellationToken: cancellationToken
         );
 
-        return response.Text?.Trim() ?? "New Conversation";
+        var title = response.Text?.Trim();
+        return string.IsNullOrWhiteSpace(title) ? "New Conversation" : title;
     }
-    private async IAsyncEnumerable<AgentActivityEvent> RunAgentLoop(AgentChatRequest request, int conversationId, int userId, [EnumeratorCancellation] CancellationToken cancellationToken)
+
+    private async IAsyncEnumerable<AgentActivityEvent> RunAgentLoop(
+        AgentChatRequest request,
+        int conversationId,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var repoMessages = await conversationMessageRepository.GetByConversationIdAsync(conversationId);
+        var repoMessages = await conversationMessageRepository.GetByConversationIdAsync(
+            conversationId,
+            cancellationToken);
 
         List<ChatMessage> history = repoMessages
-            .Select(t => new ChatMessage(new ChatRole(t.Role), t.Text))
+            .TakeLast(MaxConversationMessages)
+            .Select(message => new ChatMessage(
+                new ChatRole(message.Role),
+                message.Text ?? message.Content))
             .ToList();
+
+        await conversationMessageRepository.AppendAsync(
+            conversationId,
+            "user",
+            request.Message,
+            cancellationToken);
 
         AgentSession session = await chatClientAgent.CreateSessionAsync();
 
@@ -131,8 +143,11 @@ public sealed class AgentService(
                 threadMessages.Add(message);
             }
         }
+        var assistantResponse = new StringBuilder();
         await foreach (AgentResponseUpdate update in chatClientAgent.RunStreamingAsync(
-    request.Message, session, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
+            request.Message,
+            session,
+            cancellationToken: cancellationToken).WithCancellation(cancellationToken))
         {
             foreach (AIContent content in update.Contents)
             {
@@ -194,6 +209,7 @@ public sealed class AgentService(
                         break;
 
                     case TextContent text when !string.IsNullOrEmpty(text.Text):
+                        assistantResponse.Append(text.Text);
                         yield return new AgentActivityEvent(
                             ConversationId: conversationId,
                             Type: "response",
@@ -206,6 +222,15 @@ public sealed class AgentService(
             }
         }
 
+        if (assistantResponse.Length > 0)
+        {
+            await conversationMessageRepository.AppendAsync(
+                conversationId,
+                "assistant",
+                assistantResponse.ToString(),
+                cancellationToken);
+        }
+
         yield return new AgentActivityEvent(
             ConversationId: conversationId,
             Type: "completed",
@@ -213,5 +238,100 @@ public sealed class AgentService(
             Status: "completed",
             Timestamp: DateTimeOffset.UtcNow);
 
+    }
+
+
+    public async Task<IReadOnlyList<ConversationResponseDto>> GetConversationsAsync(
+        ConversationRequestPagedDto request,
+        CancellationToken cancellationToken)
+    {
+        var paged = await GetConversationsPagedAsync(request, cancellationToken);
+        return paged.Data.ToArray();
+    }
+
+    public async Task<PagedResult<ConversationResponseDto>> GetConversationsPagedAsync(
+        ConversationRequestPagedDto request,
+        CancellationToken cancellationToken)
+    {
+        ValidatePaging(request.Page, request.PageSize);
+        var userId = RequireUserId();
+        var (items, totalCount) = await conversationRepository.GetPagedAsync(
+            userId,
+            request.Search,
+            request.Page,
+            request.PageSize,
+            cancellationToken);
+
+        return new PagedResult<ConversationResponseDto>(
+            items.Select(MapToConversationDto).ToArray(),
+            request.Page,
+            request.PageSize,
+            totalCount);
+    }
+
+    public async Task<ConversationResponseDto> GetConversationAsync(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var conversation = await GetOwnedConversationAsync(id, cancellationToken);
+        return MapToConversationDto(conversation);
+    }
+
+    public async Task<IReadOnlyList<ConversationMessageResponseDto>> GetConversationMessagesAsync(
+        int conversationId,
+        CancellationToken cancellationToken)
+    {
+        await GetOwnedConversationAsync(conversationId, cancellationToken);
+        var messages = await conversationMessageRepository.GetByConversationIdAsync(
+            conversationId,
+            cancellationToken);
+
+        return messages.Select(message => new ConversationMessageResponseDto(
+            message.Id,
+            message.ConversationId,
+            message.Role,
+            message.Seq,
+            message.Content,
+            new DateTimeOffset(DateTime.SpecifyKind(message.CreatedAt, DateTimeKind.Utc)))).ToArray();
+    }
+
+    public async Task DeleteConversationAsync(int id, CancellationToken cancellationToken)
+    {
+        await GetOwnedConversationAsync(id, cancellationToken);
+        if (!await conversationRepository.SoftDeleteAsync(id, cancellationToken))
+            throw new NotFoundException("Conversation was not found.");
+    }
+
+    private ConversationResponseDto MapToConversationDto(Conversation c)
+    {
+        return new ConversationResponseDto(c.Id, c.Title);
+    }
+
+    private async Task<Conversation> GetOwnedConversationAsync(int id, CancellationToken cancellationToken)
+    {
+        var conversation = await conversationRepository.GetByIdAsync(id, cancellationToken);
+        if (conversation is null)
+            throw new NotFoundException("Conversation was not found.");
+
+        EnsureOwnedByCurrentUser(conversation, RequireUserId());
+        return conversation;
+    }
+
+    private void EnsureOwnedByCurrentUser(Conversation conversation, int userId)
+    {
+        if (conversation.UserId != userId)
+            throw new ForbiddenException("You do not have access to this conversation.");
+    }
+
+    private int RequireUserId() =>
+        currentUser.GetCurrentUserId()
+        ?? throw new UnauthorizedException("User is not authenticated.");
+
+    private static void ValidatePaging(int page, int pageSize)
+    {
+        if (page < 1)
+            throw new BadRequestException("Page must be greater than zero.");
+        if (pageSize < 1 || pageSize > 100)
+            throw new BadRequestException("Page size must be between 1 and 100.");
     }
 }

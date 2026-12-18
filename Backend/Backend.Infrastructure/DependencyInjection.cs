@@ -27,8 +27,8 @@ namespace Backend.Infrastructure
             services.AddScoped<ITicketRepository, TicketRepository>();
             services.AddScoped<IRegistrationRepository, RegistrationRepository>();
             services.AddScoped<IRoleRepository, RoleRepository>();
-            services.AddScoped<ConversationRepository, ConversationRepository>();
-            services.AddScoped<ConversationMessageRepository, ConversationMessageRepository>();
+            services.AddScoped<IConversationRepository, ConversationRepository>();
+            services.AddScoped<IConversationMessageRepository, ConversationMessageRepository>();
             return services;
         }
 

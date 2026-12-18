@@ -1,11 +1,15 @@
 using Backend.Domain.Models;
 
+namespace Backend.Infrastructure.Interfaces;
+
 public interface IConversationMessageRepository
 {
-    Task<ConversationMessage> CreateAsync(ConversationMessage conversationMessage);
-    Task<ConversationMessage?> GetByIdAsync(int id);
-    Task<IEnumerable<ConversationMessage>> GetByConversationIdAsync(int conversationId);
-    Task<IEnumerable<ConversationMessage>> GetAllAsync();
-    Task UpdateAsync(ConversationMessage conversationMessage);
-    Task DeleteAsync(int id);
+    Task<ConversationMessage> AppendAsync(
+        int conversationId,
+        string role,
+        string content,
+        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ConversationMessage>> GetByConversationIdAsync(
+        int conversationId,
+        CancellationToken cancellationToken = default);
 }

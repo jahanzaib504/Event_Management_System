@@ -6,6 +6,7 @@
 @categoryId = 1
 @userId = 1
 @roleId = 1
+@conversationId = 1
 
 ### Register attendee
 POST {{baseUrl}}/api/auth/register
@@ -235,3 +236,32 @@ Content-Type: application/json
     "registrations:view"
   ]
 }
+
+### Start a conversation or add a user message to an existing conversation
+POST {{baseUrl}}/api/intelligence/response
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "message": "Help me plan a community technology event."
+}
+
+### List my conversations
+GET {{baseUrl}}/api/intelligence/conversations?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Search my conversations with paged metadata
+GET {{baseUrl}}/api/intelligence/conversations/paged?search=community&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Get a conversation
+GET {{baseUrl}}/api/intelligence/conversations/{{conversationId}}
+Authorization: Bearer {{token}}
+
+### Get messages in a conversation
+GET {{baseUrl}}/api/intelligence/conversations/{{conversationId}}/messages
+Authorization: Bearer {{token}}
+
+### Soft-delete a conversation
+DELETE {{baseUrl}}/api/intelligence/conversations/{{conversationId}}
+Authorization: Bearer {{token}}

@@ -1,44 +1,55 @@
-
+using System.Data;
 using Backend.Domain.Models;
 using Backend.Infrastructure.Data;
+using Backend.Infrastructure.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
-public class ConversationMessageRepository(AppDbContext appDbContext) : IConversationMessageRepository
+namespace Backend.Infrastructure.Repositories;
+
+public sealed class ConversationMessageRepository(AppDbContext appDbContext) : IConversationMessageRepository
 {
+    public async Task<ConversationMessage> AppendAsync(
+        int conversationId,
+        string role,
+        string content,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await appDbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
 
-    public async Task<ConversationMessage> CreateAsync(ConversationMessage conversationMessage)
-    {
-        appDbContext.ConversationMessages.Add(conversationMessage);
-        await appDbContext.SaveChangesAsync();
-        return conversationMessage;
-    }
+        var conversation = await appDbContext.Conversations
+            .SingleOrDefaultAsync(
+                item => item.Id == conversationId && !item.IsDeleted,
+                cancellationToken)
+            ?? throw new InvalidOperationException("Conversation not found.");
 
-    public async Task<ConversationMessage?> GetByIdAsync(int id)
-    {
-        return await appDbContext.ConversationMessages.FindAsync(id);
-    }
-    public async Task<IEnumerable<ConversationMessage>> GetByConversationIdAsync(int conversationId)
-    {
-        return await appDbContext.ConversationMessages.Where(t=>t.ConversationId==conversationId).ToListAsync();
-    }
-    public async Task<IEnumerable<ConversationMessage>> GetAllAsync()
-    {
-        return await appDbContext.ConversationMessages.ToListAsync();
-    }
+        var lastSequence = await appDbContext.ConversationMessages
+            .Where(message => message.ConversationId == conversationId)
+            .Select(message => (int?)message.Seq)
+            .MaxAsync(cancellationToken) ?? 0;
 
-    public async Task UpdateAsync(ConversationMessage conversationMessage)
-    {
-        appDbContext.ConversationMessages.Update(conversationMessage);
-        await appDbContext.SaveChangesAsync();
-    }
-
-    public async Task DeleteAsync(int id)
-    {
-        var conversationMessage = await appDbContext.ConversationMessages.FindAsync(id);
-        if (conversationMessage != null)
+        var message = new ConversationMessage
         {
-            appDbContext.ConversationMessages.Remove(conversationMessage);
-            await appDbContext.SaveChangesAsync();
-        }
+            ConversationId = conversationId,
+            Role = role,
+            Seq = lastSequence + 1,
+            Content = content,
+            Text = content
+        };
+        conversation.UpdatedAt = DateTime.UtcNow;
+
+        await appDbContext.ConversationMessages.AddAsync(message, cancellationToken);
+        await appDbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return message;
     }
+
+    public async Task<IReadOnlyList<ConversationMessage>> GetByConversationIdAsync(
+        int conversationId,
+        CancellationToken cancellationToken = default) =>
+        await appDbContext.ConversationMessages
+            .Where(message => message.ConversationId == conversationId)
+            .OrderBy(message => message.Seq)
+            .ToListAsync(cancellationToken);
 }
