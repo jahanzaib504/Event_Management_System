@@ -19,9 +19,12 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import {
+  getConversations,
   streamAgentMessage,
   type AgentActivityEvent,
 } from "@/services/intelligenceService";
+import { useQuery } from "@tanstack/react-query";
+import type { Conversation } from "@/shared/types/IntelligenceTypes";
 
 type ChatMessage = {
   id: number;
@@ -29,9 +32,15 @@ type ChatMessage = {
   content: string,
   Text: string,
 };
-const ChatbotSidebar = () => {
+const ChatbotSidebar = (setConversationId: any) => {
   // const conversations =
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const pageSize = 10;
+  
+  const {data: conversations, isPending, isError} = useQuery<Conversation[]>({queryFn: ()=>getConversations({page, pageSize, search}), queryKey: []});
+
   if (!open) {
     return (
       <div className="absolute top-3 left-3 rounded-full hover:bg-gray-300 p-1" onClick={() => setOpen(true)}>
@@ -44,7 +53,26 @@ const ChatbotSidebar = () => {
     <div className="w-50 absolute top-0 left-0 bg-white h-screen">
       <div className="flex justify-around items-center mt-5">
         <h2 className="text-lg font-bold">Gatherly</h2>
-        <SidebarIcon size={18} />
+        <span><SidebarIcon size={18} /></span>
+      </div>
+      {/* Search Section */}
+      <div className="mt-5">
+
+      </div>
+      {/* Conversation Section*/}
+      <div>
+        {isPending &&            
+        <span className="p-2 rounded-full bg-gray-500 text-white inline-flex items-center justify-center mt-3">
+                      <Loader2 size={18} className="animate-spin" />
+                    </span>}
+        {isError && <div>Error while loading conversations</div>}
+        
+        <button>New</button>
+        {conversations && conversations?.map((c)=>(
+        <div key={c.id}>
+          <button onClick={()=>setConversationId(c.id)}>{c.title}</button>
+        </div>))}
+        
       </div>
     </div>
   )
@@ -117,7 +145,7 @@ export const ChatbotSection = () => {
             <span>Actions follow your account permissions</span>
           </div>
 
-          <div className="relative">
+
             {conversationId === null &&
               <div className="mt-12 flex flex-col items-center">
                 <h2 className="text-2xl ">Whats on your mind today?</h2>
@@ -137,8 +165,7 @@ export const ChatbotSection = () => {
 
             </div>
 
-                  <ChatbotSidebar />
-          </div>
+            <ChatbotSidebar />
         </section>
       )}
     </>,

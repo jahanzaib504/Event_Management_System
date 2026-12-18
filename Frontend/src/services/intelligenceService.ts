@@ -1,4 +1,6 @@
 import api from "@/api";
+import type { ApiResponse } from "@/shared/types/ApiResponse";
+import type { Conversation } from "@/shared/types/IntelligenceTypes";
 
 export type AgentActivityType =
   | "thinking"
@@ -137,4 +139,14 @@ export async function streamAgentMessage(
   } finally {
     reader.releaseLock();
   }
+}
+
+export interface PagedConversationRequest{
+  search?: string,
+  page: number,
+  pageSize: number
+}
+
+export const getConversations = async (payload: PagedConversationRequest): Promise<Conversation[]>=>{
+  return (await api.get<ApiResponse<Conversation[]>>("/api/intelligence/conversations", {params: payload})).data.data;
 }
