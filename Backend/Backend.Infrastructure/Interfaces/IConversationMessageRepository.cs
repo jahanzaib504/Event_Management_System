@@ -8,6 +8,7 @@ public interface IConversationMessageRepository
         int conversationId,
         string role,
         string content,
+        string text,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ConversationMessage>> GetByConversationIdAsync(
         int conversationId,

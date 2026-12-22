@@ -1,4 +1,5 @@
 import api from "@/api";
+import type { Message } from "@/features/intelligence/components/types/Message";
 import type { ApiResponse } from "@/shared/types/ApiResponse";
 import type { Conversation } from "@/shared/types/IntelligenceTypes";
 
@@ -142,11 +143,15 @@ export async function streamAgentMessage(
 }
 
 export interface PagedConversationRequest{
-  search?: string,
+  search: string,
   page: number,
   pageSize: number
 }
 
 export const getConversations = async (payload: PagedConversationRequest): Promise<Conversation[]>=>{
-  return (await api.get<ApiResponse<Conversation[]>>("/api/intelligence/conversations", {params: payload})).data.data;
+  return (await api.get<ApiResponse<Conversation[]>>("/intelligence/conversations", {params: payload})).data.data;
+}
+
+export const getMessages = async (id:number): Promise<Message[]>=>{
+  return (await api.get<ApiResponse<Message[]>>(`/intelligence/conversations/${id}/messages`)).data.data;
 }

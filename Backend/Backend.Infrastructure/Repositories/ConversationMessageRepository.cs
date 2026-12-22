@@ -12,6 +12,7 @@ public sealed class ConversationMessageRepository(AppDbContext appDbContext) : I
         int conversationId,
         string role,
         string content,
+        string text,
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await appDbContext.Database.BeginTransactionAsync(
@@ -35,7 +36,7 @@ public sealed class ConversationMessageRepository(AppDbContext appDbContext) : I
             Role = role,
             Seq = lastSequence + 1,
             Content = content,
-            Text = content
+            Text = text
         };
         conversation.UpdatedAt = DateTime.UtcNow;
 

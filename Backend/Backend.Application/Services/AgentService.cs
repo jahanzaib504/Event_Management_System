@@ -128,11 +128,14 @@ public sealed class AgentService(
                 message.Text ?? message.Content))
             .ToList();
 
+        // Append the message to conversation
         await conversationMessageRepository.AppendAsync(
             conversationId,
             "user",
+            "",
             request.Message,
             cancellationToken);
+
 
         AgentSession session = await chatClientAgent.CreateSessionAsync();
 
@@ -151,10 +154,11 @@ public sealed class AgentService(
         {
             foreach (AIContent content in update.Contents)
             {
+                AgentActivityEvent? agentActivityEvent = null;
                 switch (content)
                 {
                     case FunctionCallContent toolCall:
-                        yield return new AgentActivityEvent(
+                        yield return agentActivityEvent = new AgentActivityEvent(
                              ConversationId: conversationId,
                              Type: "tool_started",
                              Message: $"Agent called tool: {toolCall.Name} with arguments: {toolCall.Arguments}",
@@ -171,7 +175,7 @@ public sealed class AgentService(
                                 toolResult.Exception,
                                 "Agent tool call {ToolCallId} failed.",
                                 toolResult.CallId);
-                            yield return new AgentActivityEvent(
+                            yield return agentActivityEvent = new AgentActivityEvent(
                                 ConversationId: conversationId,
                                 Type: "tool_failed",
                                 Message: $"Tool {toolResult.CallId} failed with exception: {toolResult.Exception.Message}",
@@ -186,7 +190,7 @@ public sealed class AgentService(
                                 "Agent tool call {ToolCallId} returned a failure: {Message}",
                                 toolResult.CallId,
                                 failedResult.Message);
-                            yield return new AgentActivityEvent(
+                            yield return agentActivityEvent = new AgentActivityEvent(
                                 ConversationId: conversationId,
                                 Type: "tool_failed",
                                 Message: failedResult.Message,
@@ -197,7 +201,7 @@ public sealed class AgentService(
                         }
                         else
                         {
-                            yield return new AgentActivityEvent(
+                            yield return agentActivityEvent = new AgentActivityEvent(
                                 ConversationId: conversationId,
                                 Type: "tool_completed",
                                 Message: $"Tool {toolResult.CallId} returned result: {toolResult.Result}",
@@ -219,6 +223,9 @@ public sealed class AgentService(
                             Metadata: new { append = true });
                         break;
                 }
+                // Storing agent activity in content
+                if (agentActivityEvent is not null)
+                    await conversationMessageRepository.AppendAsync(conversationId, "assistant", agentActivityEvent.Message, "", cancellationToken);
             }
         }
 
@@ -227,6 +234,7 @@ public sealed class AgentService(
             await conversationMessageRepository.AppendAsync(
                 conversationId,
                 "assistant",
+                "",
                 assistantResponse.ToString(),
                 cancellationToken);
         }
@@ -292,6 +300,7 @@ public sealed class AgentService(
             message.Role,
             message.Seq,
             message.Content,
+            message.Text,
             new DateTimeOffset(DateTime.SpecifyKind(message.CreatedAt, DateTimeKind.Utc)))).ToArray();
     }
 

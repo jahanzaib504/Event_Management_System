@@ -14,4 +14,5 @@ public sealed record ConversationMessageResponseDto(
     string Role,
     int Sequence,
     string Content,
+    string Text,
     DateTimeOffset CreatedAt);
