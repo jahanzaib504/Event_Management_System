@@ -18,7 +18,7 @@ using Backend.Api.Authorization;
 using Backend.Api.Documentation;
 
 var builder = WebApplication.CreateBuilder(args);
-
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()))

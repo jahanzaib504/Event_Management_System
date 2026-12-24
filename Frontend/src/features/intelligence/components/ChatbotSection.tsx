@@ -1,26 +1,28 @@
-import { useUser } from "@/shared/store/userStore";
+
 import {
-  ActivityIcon,
-  AlertCircle,
+  Activity as ActivityIcon,
   ArrowRightSquare,
   ArrowUp,
-  Check,
+  CheckCircle2,
   ChevronDown,
-  Circle,
+  ChevronRight,
   Loader2,
-  LoaderCircle,
-  MessageSquareText,
   Plus,
-  Send,
   ShieldCheck,
   SidebarIcon,
   Sparkles,
   Square,
-  Wrench,
-  ChevronRight,
   X,
+  AlertCircle,
 } from "lucide-react";
-import { Activity, useEffect, useRef, useState, type FormEvent } from "react";
+
+import {
+  useCallback,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+
 import { createPortal } from "react-dom";
 import {
   getConversations,
@@ -28,119 +30,257 @@ import {
   streamAgentMessage,
   type AgentActivityEvent,
 } from "@/services/intelligenceService";
-import { useQuery } from "@tanstack/react-query";
+
+import {
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+
 import type { Conversation } from "@/shared/types/IntelligenceTypes";
 import type { Message } from "./types/Message";
 import { MarkdownRenderer } from "@/shared/components/MarkdownRenderer";
 
-type ChatMessage = {
-  id: number;
-  role: "user" | "assistant";
-  content: string,
-  Text: string,
-};
-interface ChatbotInterface {
-  setConversationId: (id: number | undefined) => void,
-  conversationId?: number,
-}
-const ChatbotSidebar = ({ setConversationId, conversationId }: ChatbotInterface) => {
-  // const conversations =
-  const [open, setOpen] = useState(false);
-  const page = 1;
-  const [search, setSearch] = useState("");
-  const pageSize = 10;
+// --------------------------------------------------
+// Sidebar
+// --------------------------------------------------
 
-  const { data: conversations, isPending, isError } = useQuery<Conversation[]>({ queryFn: () => getConversations({ page, pageSize, search }), queryKey: ["conversations"] });
+interface ChatbotSidebarProps {
+  setConversationId: (id: number | undefined) => void;
+  conversationId?: number;
+}
+
+const ChatbotSidebar = ({
+  setConversationId,
+  conversationId,
+}: ChatbotSidebarProps) => {
+  const [open, setOpen] = useState(false);
+
+  const { data: conversations, isPending, isError } =
+    useQuery<Conversation[]>({
+      queryFn: () =>
+        getConversations({
+          page: 1,
+          pageSize: 10,
+          search: "",
+        }),
+      queryKey: ["conversations"],
+    });
 
   if (!open) {
     return (
-      <div className="absolute top-3 left-3 rounded-full hover:bg-gray-300 p-1" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="absolute left-3 top-3 z-20 rounded-full p-1 hover:bg-gray-300"
+        onClick={() => setOpen(true)}
+      >
         <SidebarIcon size={18} />
-      </div>
-    )
+      </button>
+    );
   }
 
   return (
-    <div className="w-50 absolute top-0 left-0 bg-white h-screen">
-      <div className="flex justify-around items-center mt-5">
+    <div className="absolute inset-y-0 left-0 z-30 w-56 bg-white shadow-lg">
+      <div className="mt-5 flex items-center justify-around">
         <h2 className="text-lg font-bold">Gatherly</h2>
-        <button onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-gray-300"><span><SidebarIcon size={18} /></span></button>
+
+        <button onClick={() => setOpen(false)}>
+          <SidebarIcon size={18} />
+        </button>
       </div>
-      {/* Search Section */}
+
       <div className="mt-5 text-center">
-        <input type="text" placeholder="Search" className="text-lg w-4/5 p-1 outline-none rounded-xl bg-zinc-200" />
+        <button
+          className="w-4/5 rounded-lg bg-zinc-200 p-2 text-sm"
+          onClick={() => setConversationId(undefined)}
+        >
+          + New conversation
+        </button>
       </div>
 
+      <div className="mt-5 flex flex-col">
+        {isPending && (
+          <Loader2 className="mx-auto animate-spin" size={18} />
+        )}
 
-      {isPending &&
-        <span className="p-2 rounded-full text-gray-400 text-center inline-flex items-center justify-center mt-3">
-          <Loader2 size={18} className="animate-spin" />
-        </span>}
-      {isError && <div className="text-sm bg-red-500/70 w-fit p-2">Error</div>}
+        {isError && (
+          <p className="p-3 text-sm text-red-500">
+            Failed to load conversations.
+          </p>
+        )}
 
-
-      {/* Conversation Section*/}
-      {!isPending && !isError && <div className="flex flex-col">
-
-        <button>New</button>
-        {conversations && conversations?.map((c) => (
-          <div key={c.id} className={`p-2 hover:bg-zinc-200 ${c.id == conversationId ? "bg-zinc-400" : ""}`}>
-            <button onClick={() => setConversationId(c.id)}>{c.title}</button>
-          </div>))}
-
-      </div>}
+        {conversations?.map((conversation) => (
+          <button
+            key={conversation.id}
+            onClick={() => setConversationId(conversation.id)}
+            className={`truncate p-3 text-left text-sm hover:bg-zinc-200 ${
+              conversation.id === conversationId
+                ? "bg-zinc-200"
+                : ""
+            }`}
+          >
+            {conversation.title}
+          </button>
+        ))}
+      </div>
     </div>
-  )
-}
+  );
+};
+
+// --------------------------------------------------
+// Main Chatbot
+// --------------------------------------------------
 
 export const ChatbotSection = () => {
-  const user = useUser((state) => state.user);
-  const userId = user?.id;
-  const [conversationId, setConversationId] = useState<number | undefined>(undefined);
+  const queryClient = useQueryClient();
+
+  const [conversationId, setConversationId] =
+    useState<number | undefined>();
+
   const [isOpen, setIsOpen] = useState(false);
-  const [draft, setDraft] = useState("");
   const [prompt, setPrompt] = useState("");
   const [isSending, setSending] = useState(false);
-  const { data: messages, isPending, isError } = useQuery<Message[]>({ queryFn: () => getMessages(conversationId!), queryKey: ["messages", conversationId], enabled: !!conversationId });
-  const controller = new AbortController();
-  const [events, setEvents] = useState<AgentActivityEvent[]>([]);
 
-  const onEvent = (event: AgentActivityEvent) => {
-    // If the event is first the extract the conversationId
-    if (events.length === 0) {
-      setConversationId(event.conversationId);
+  // Current interaction state
+  const [currentUserMessage, setCurrentUserMessage] =
+    useState("");
+
+  const [events, setEvents] =
+    useState<AgentActivityEvent[]>([]);
+
+  const [assistantDraft, setAssistantDraft] =
+    useState("");
+
+  // Keep the active request controller between renders.
+  const controllerRef = useRef<AbortController | null>(null);
+
+  // Keep the latest conversation ID available to async callbacks.
+  const conversationIdRef = useRef<number | undefined>(undefined);
+
+  const handleConversationChange = (id: number | undefined) => {
+    if (isSending) return;
+
+    setConversationId(id);
+    conversationIdRef.current = id;
+
+    setCurrentUserMessage("");
+    setEvents([]);
+    setAssistantDraft("");
+  };
+
+  // Process every event received from the streaming API.
+  const onEvent = useCallback((event: AgentActivityEvent) => {
+    setConversationId(event.conversationId);
+    conversationIdRef.current = event.conversationId;
+
+    const metadata = event.metadata;
+
+    // Assistant response streaming
+    if (
+      metadata?.append ||
+      metadata?.replace ||
+      metadata?.resetDraft
+    ) {
+      setAssistantDraft((previous) => {
+        let next = previous;
+
+        if (metadata.resetDraft) {
+          next = "";
+        }
+
+        if (metadata.replace) {
+          next = event.message;
+        } else if (metadata.append) {
+          next += event.message;
+        }
+
+        return next;
+      });
+
+      return;
     }
-    console.log(event);
-    // Push the new event to the array
-    setEvents((prev) => [...prev, event]);
-  }
+
+    // Regular agent activity
+    setEvents((previous) => [...previous, event]);
+  }, []);
 
   const startNewMessage = async () => {
-    // messages.push({text:prompt, role: "user", content: ""});
-    if (prompt.trim().length > 0) {
-      setSending(true);
-      await streamAgentMessage(prompt, conversationId, onEvent, controller.signal);
-      setSending(false);
-    }
-  }
-  // Ends the conversation
-  const endMessage = () => {
-    // Set the flag to false so user can input
-    setSending(false);
-    // Stop the asynchronous call
-    controller.abort();
-    // Put the conversations in message
+    const message = prompt.trim();
 
-  }
+    if (!message || isSending) return;
+
+    const controller = new AbortController();
+    controllerRef.current = controller;
+
+    // Show the user message immediately.
+    setCurrentUserMessage(message);
+
+    // Reset the previous live interaction.
+    setEvents([]);
+    setAssistantDraft("");
+    setPrompt("");
+    setSending(true);
+
+    try {
+      await streamAgentMessage(
+        message,
+        conversationIdRef.current,
+        onEvent,
+        controller.signal
+      );
+    } catch (error) {
+      if (
+        !(error instanceof DOMException &&
+          error.name === "AbortError")
+      ) {
+        console.error("Agent streaming failed:", error);
+      }
+    } finally {
+      setSending(false);
+      controllerRef.current = null;
+
+      // Refresh persisted messages after the stream ends.
+      const activeId = conversationIdRef.current;
+
+      if (activeId !== undefined) {
+        await queryClient.invalidateQueries({
+          queryKey: ["messages", activeId],
+        });
+      }
+
+      // The database now owns the completed conversation.
+      setCurrentUserMessage("");
+      setEvents([]);
+      setAssistantDraft("");
+    }
+  };
+
+  const endMessage = () => {
+    controllerRef.current?.abort();
+  };
+
+  const handleNewConversation = () => {
+    if (isSending) return;
+
+    setConversationId(undefined);
+    conversationIdRef.current = undefined;
+
+    setCurrentUserMessage("");
+    setEvents([]);
+    setAssistantDraft("");
+    setPrompt("");
+  };
+
+  const hasConversation =
+    conversationId !== undefined || currentUserMessage !== "";
+
   return createPortal(
     <>
       {!isOpen && (
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-40 inline-flex size-14 items-center justify-center rounded-full bg-[#362d72] text-white shadow-[0_12px_35px_rgba(54,45,114,.3)] transition hover:-translate-y-0.5 hover:bg-[#29225c]"
+          className="fixed bottom-6 right-6 z-40 flex size-14 items-center justify-center rounded-full bg-[#362d72] text-white shadow-lg"
           aria-label="Open Gatherly assistant"
-          title="Ask Gatherly"
         >
           <Sparkles size={21} />
         </button>
@@ -148,100 +288,168 @@ export const ChatbotSection = () => {
 
       {isOpen && (
         <section
-          className="fixed inset-y-0 right-0 z-50 flex flex-col border-l border-[#e7e4ef] bg-[#fbfaff] shadow-[-18px_0_60px_rgba(30,25,60,.13)] w-full sm:w-[420px]"
+          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l bg-[#fbfaff] shadow-xl sm:w-[420px]"
           aria-label="Gatherly AI assistant"
-          aria-live="polite"
         >
-          <header className="flex items-center justify-between border-b border-[#ebe8f1] bg-white px-5 py-4">
+          {/* Header */}
+          <header className="flex items-center justify-between border-b bg-white px-5 py-4">
             <div className="flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-[14px] bg-[#eeeaff] text-[#6253b6]">
+              <span className="grid size-10 place-items-center rounded-xl bg-[#eeeaff] text-[#6253b6]">
                 <Sparkles size={19} />
               </span>
+
               <div>
-                <h2 className="m-0 text-[15px] font-bold text-[#26233b]">Gatherly assistant</h2>
-                <p className="m-0 mt-0.5 text-[11px] text-[#817d91]">Ready to help with your events</p>
+                <h2 className="text-[15px] font-bold">
+                  Gatherly assistant
+                </h2>
+                <p className="text-[11px] text-gray-500">
+                  Ready to help with your events
+                </p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
 
+            <div className="flex items-center gap-2">
+              <button
                 disabled={isSending}
-                className="grid size-9 place-items-center rounded-xl text-[#77738a] transition hover:bg-[#f3f1f8] hover:text-[#352d71] disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Start a new conversation"
+                onClick={handleNewConversation}
                 title="New conversation"
+                className="rounded-lg p-2 hover:bg-zinc-100 disabled:opacity-40"
               >
                 <Plus size={18} />
               </button>
+
               <button
-                type="button"
                 onClick={() => setIsOpen(false)}
-                className="grid size-9 place-items-center rounded-xl text-[#77738a] transition hover:bg-[#f3f1f8] hover:text-[#352d71]"
-                aria-label="Close assistant"
+                className="rounded-lg p-2 hover:bg-zinc-100"
               >
                 <X size={18} />
               </button>
             </div>
           </header>
 
-          <div className="flex items-center gap-2 border-b border-[#eeebf4] bg-[#f7f5fc] px-5 py-2.5 text-[11px] text-[#77738c]">
-            <ShieldCheck size={14} className="text-[#7565c8]" />
-            <span>Actions follow your account permissions</span>
+          <div className="flex items-center gap-2 border-b bg-[#f7f5fc] px-5 py-2.5 text-[11px] text-gray-500">
+            <ShieldCheck size={14} />
+            Actions follow your account permissions
           </div>
 
-
-          {!conversationId &&
-            <div className="mt-12 flex flex-col items-center">
-              <h2 className="text-2xl ">Whats on your mind today?</h2>
-              <PromptSection prompt={prompt} setPrompt={setPrompt} isSending={isSending} startNewMessage={startNewMessage} endMessage={endMessage} />
-            </div>}
-          {conversationId &&
-          <>
-            <div className="absolute bottom-4 left-[50%] translate-x-[-50%]">
-              <PromptSection prompt={prompt} setPrompt={setPrompt} isSending={isSending} startNewMessage={startNewMessage} endMessage={endMessage} />
+          {/* Conversation */}
+          {!hasConversation && (
+            <div className="flex flex-1 flex-col items-center justify-center">
+              <h2 className="text-xl font-semibold">
+                What's on your mind today?
+              </h2>
             </div>
-           
-            <DisplayMessages messages={messages} />
-</>
-          }
+          )}
 
-          <ChatbotSidebar setConversationId={setConversationId} conversationId={conversationId} />
+          {hasConversation && (
+            <DisplayMessages
+              conversationId={conversationId}
+              currentUserMessage={currentUserMessage}
+              events={events}
+              assistantDraft={assistantDraft}
+              isSending={isSending}
+            />
+          )}
+
+          {/* Prompt stays at the bottom */}
+          <div className="border-t bg-white p-3">
+            <PromptSection
+              prompt={prompt}
+              setPrompt={setPrompt}
+              isSending={isSending}
+              startNewMessage={startNewMessage}
+              endMessage={endMessage}
+            />
+          </div>
+
+          <ChatbotSidebar
+            setConversationId={handleConversationChange}
+            conversationId={conversationId}
+          />
         </section>
       )}
     </>,
-    document.body,
+    document.body
   );
 };
+
+// --------------------------------------------------
+// Prompt
+// --------------------------------------------------
+
 interface PromptSectionProps {
-  prompt: string,
-  isSending: boolean,
-  startNewMessage: () => void,
-  endMessage: () => void,
-  setPrompt: (v: string) => void
-}
-const PromptSection = ({ prompt, isSending, startNewMessage, endMessage, setPrompt }: PromptSectionProps) => {
-  return (
-    <div className="flex flex-row mt-8 p-2 rounded-2xl bg-zinc-200 gap-2 items-center">
-      <span className="hover:bg-zinc-400 rounded-full p-2"><Plus size={20} /></span>
-      <input type="text" onChange={(e) => setPrompt(e.target.value)} placeholder="Search" value={prompt} className="outline-none w-70" />
-      {!isSending && <span className="p-2 rounded-full bg-blue-500 text-white" onClick={startNewMessage}><ArrowUp size={18} /></span>}
-      {isSending && (
-        <button onClick={endMessage}>
-          <span className="relative inline-flex items-center justify-center p-2 rounded-full bg-gray-500 text-white">
-            <Loader2 size={24} className="animate-spin" />
-            <Square
-              size={10}
-              className="absolute fill-white text-white"
-            />
-          </span>
-        </button>
-      )}
-    </div>
-  )
+  prompt: string;
+  isSending: boolean;
+  startNewMessage: () => void;
+  endMessage: () => void;
+  setPrompt: (value: string) => void;
 }
 
+const PromptSection = ({
+  prompt,
+  isSending,
+  startNewMessage,
+  endMessage,
+  setPrompt,
+}: PromptSectionProps) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!isSending) {
+      startNewMessage();
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="flex items-center gap-2 rounded-2xl bg-zinc-100 p-2"
+    >
+      <input
+        type="text"
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        placeholder="Ask Gatherly..."
+        disabled={isSending}
+        className="min-w-0 flex-1 bg-transparent p-2 text-sm outline-none"
+      />
+
+      {isSending ? (
+        <button
+          type="button"
+          onClick={endMessage}
+          className="relative rounded-full bg-gray-500 p-2 text-white"
+          title="Stop generating"
+        >
+          <Loader2 size={22} className="animate-spin" />
+          <Square
+            size={9}
+            className="absolute left-[15px] top-[15px] fill-white"
+          />
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={!prompt.trim()}
+          className="rounded-full bg-blue-600 p-2 text-white disabled:opacity-40"
+        >
+          <ArrowUp size={20} />
+        </button>
+      )}
+    </form>
+  );
+};
+
+// --------------------------------------------------
+// Display Messages
+// --------------------------------------------------
+
 interface DisplayMessageProps {
-  messages: Message[] | undefined;
+  conversationId?: number;
+  currentUserMessage: string;
+  events: AgentActivityEvent[];
+  assistantDraft: string;
+  isSending: boolean;
 }
 
 interface GroupMessage {
@@ -249,46 +457,41 @@ interface GroupMessage {
   messages: Message[];
 }
 
-const DisplayMessages = ({ messages }: DisplayMessageProps) => {
-  const [expandedGroups, setExpandedGroups] = useState<number[]>([]);
-  const [expandedEvents, setExpandedEvents] = useState<string[]>([]);
-
-  const toggleGroup = (index: number) => {
-    setExpandedGroups((prev) =>
-      prev.includes(index)
-        ? prev.filter((i) => i !== index)
-        : [...prev, index]
-    );
-  };
-
-  const toggleEvent = (id: string) => {
-    setExpandedEvents((prev) =>
-      prev.includes(id)
-        ? prev.filter((item) => item !== id)
-        : [...prev, id]
-    );
-  };
+const DisplayMessages = ({
+  conversationId,
+  currentUserMessage,
+  events,
+  assistantDraft,
+  isSending,
+}: DisplayMessageProps) => {
+  const {
+    data: messages,
+    isPending,
+    isError,
+  } = useQuery<Message[]>({
+    queryFn: () => getMessages(conversationId!),
+    queryKey: ["messages", conversationId],
+    enabled: conversationId !== undefined,
+  });
 
   const groupMessages: GroupMessage[] = [];
 
-  if (!messages || messages.length === 0) return null;
-
-  messages.forEach((message) => {
-    if (message.text && message.role === "user") {
+  // Group historical messages.
+  messages?.forEach((message) => {
+    if (
+      message.text &&
+      (message.role === "user" ||
+        message.role === "assistant")
+    ) {
       groupMessages.push({
-        messageType: "user",
-        messages: [message],
-      });
-    } else if (message.text && message.role === "assistant") {
-      groupMessages.push({
-        messageType: "assistant",
+        messageType: message.role,
         messages: [message],
       });
     } else if (message.content) {
-      const lastElement = groupMessages[groupMessages.length - 1];
+      const last = groupMessages[groupMessages.length - 1];
 
-      if (lastElement?.messageType === "agent") {
-        lastElement.messages.push(message);
+      if (last?.messageType === "agent") {
+        last.messages.push(message);
       } else {
         groupMessages.push({
           messageType: "agent",
@@ -298,110 +501,199 @@ const DisplayMessages = ({ messages }: DisplayMessageProps) => {
     }
   });
 
+  if (isPending && conversationId !== undefined) {
+    // Keep the live turn visible even while history loads.
+  }
+
   return (
-    <div className="flex-1 space-y-6 overflow-y-auto px-4 py-6">
-      {groupMessages.map((gM, index) => {
-        if (gM.messageType === "user") {
-          return (
-            <div key={index} className="flex justify-end">
-              <div className="max-w-[75%] rounded-2xl rounded-br-sm bg-blue-600 px-4 py-3 text-sm leading-relaxed text-white shadow-sm">
-                {gM.messages[0].text}
-              </div>
-            </div>
-          );
-        }
+    <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-6">
+      {isError && (
+        <p className="text-sm text-red-500">
+          Could not load conversation history.
+        </p>
+      )}
 
-        if (gM.messageType === "assistant") {
+      {/* Historical conversation */}
+      {groupMessages.map((group, index) => {
+        if (group.messageType === "user") {
           return (
-            <div key={index} className="flex justify-start">
-              <div className="max-w-[85%] min-w-0 text-sm leading-7 text-zinc-800 dark:text-zinc-200">
-                <MarkdownRenderer content={gM.messages[0].text} />
-              </div>
-            </div>
-          );
-        }
-
-        if (gM.messageType === "agent") {
-          const isExpanded = expandedGroups.includes(index);
-
-          return (
-            <div
+            <UserMessage
               key={index}
-              className="max-w-[85%] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              {/* Group header */}
-              <button
-                onClick={() => toggleGroup(index)}
-                className="flex w-full items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                {isExpanded ? (
-                  <ChevronDown size={16} className="text-zinc-500" />
-                ) : (
-                  <ChevronRight size={16} className="text-zinc-500" />
-                )}
-
-                <ActivityIcon size={15} className="text-blue-500" />
-
-                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Agent activity
-                </span>
-
-                <span className="ml-auto text-xs text-zinc-400">
-                  {gM.messages.length} events
-                </span>
-              </button>
-
-              {/* Activity messages */}
-              {isExpanded && (
-                <div className="space-y-1 border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
-                  {gM.messages.map((message, i) => {
-                    const eventId = `${index}-${i}`;
-                    const isEventExpanded = expandedEvents.includes(eventId);
-
-                    return (
-                      <div key={eventId}>
-                        <button
-                          onClick={() => toggleEvent(eventId)}
-                          className="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left text-sm text-zinc-600 transition-colors hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                        >
-                          {isEventExpanded ? (
-                            <ChevronDown
-                              size={15}
-                              className="mt-0.5 shrink-0 text-zinc-400"
-                            />
-                          ) : (
-                            <ChevronRight
-                              size={15}
-                              className="mt-0.5 shrink-0 text-zinc-400"
-                            />
-                          )}
-
-                          <ArrowRightSquare
-                            size={15}
-                            className="mt-0.5 shrink-0 text-blue-500"
-                          />
-
-                          <span className="min-w-0 flex-1 truncate">
-                            {message.content}
-                          </span>
-                        </button>
-
-                        {isEventExpanded && (
-                          <div className="ml-9 mb-2 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-xs leading-relaxed text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
-                            {message.content}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+              text={group.messages[0].text}
+            />
           );
         }
 
-        return null;
+        if (group.messageType === "assistant") {
+          return (
+            <AssistantMessage
+              key={index}
+              text={group.messages[0].text}
+            />
+          );
+        }
+
+        return (
+          <AgentActivity
+            key={index}
+            events={group.messages.map((message) => ({
+              message: message.content ?? "",
+            }))}
+            defaultExpanded={false}
+          />
+        );
       })}
+
+      {/* Current live interaction */}
+      {currentUserMessage && (
+        <div className="space-y-5">
+          <UserMessage text={currentUserMessage} />
+
+          {events.length > 0 && (
+            <AgentActivity
+              events={events}
+              defaultExpanded={true}
+              isSending={isSending}
+            />
+          )}
+
+          {assistantDraft && (
+            <AssistantMessage text={assistantDraft} />
+          )}
+
+          {isSending &&
+            events.length === 0 &&
+            !assistantDraft && (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <Loader2 size={16} className="animate-spin" />
+                Gatherly is thinking...
+              </div>
+            )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// --------------------------------------------------
+// Individual Message Components
+// --------------------------------------------------
+
+const UserMessage = ({ text }: { text: string }) => (
+  <div className="flex justify-end">
+    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-blue-600 px-4 py-3 text-sm leading-relaxed text-white">
+      {text}
+    </div>
+  </div>
+);
+
+const AssistantMessage = ({ text }: { text: string }) => (
+  <div className="flex justify-start">
+    <div className="max-w-[90%] min-w-0 text-sm leading-7 text-zinc-800 dark:text-zinc-200">
+      <MarkdownRenderer content={text} />
+    </div>
+  </div>
+);
+
+// --------------------------------------------------
+// Agent Activity
+// --------------------------------------------------
+
+interface ActivityItem {
+  message: string;
+  status?: string;
+}
+
+interface AgentActivityProps {
+  events: ActivityItem[];
+  defaultExpanded?: boolean;
+  isSending?: boolean;
+}
+
+const AgentActivity = ({
+  events,
+  defaultExpanded = false,
+  isSending = false,
+}: AgentActivityProps) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expandedEvents, setExpandedEvents] = useState<number[]>([]);
+
+  const toggleEvent = (index: number) => {
+    setExpandedEvents((previous) =>
+      previous.includes(index)
+        ? previous.filter((i) => i !== index)
+        : [...previous, index]
+    );
+  };
+
+  return (
+    <div className="max-w-[90%] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <button
+        onClick={() => setExpanded((previous) => !previous)}
+        className="flex w-full items-center gap-2 px-3 py-3 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800"
+      >
+        {expanded ? (
+          <ChevronDown size={16} />
+        ) : (
+          <ChevronRight size={16} />
+        )}
+
+        <ActivityIcon size={15} className="text-blue-500" />
+
+        <span className="text-xs font-medium">
+          Agent activity
+        </span>
+
+        <span className="ml-auto text-xs text-zinc-400">
+          {events.length} events
+        </span>
+      </button>
+
+      {expanded && (
+        <div className="space-y-1 border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
+          {events.map((event, index) => {
+            const isEventExpanded =
+              expandedEvents.includes(index);
+
+            return (
+              <div key={index}>
+                <button
+                  onClick={() => toggleEvent(index)}
+                  className="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                >
+                  {isEventExpanded ? (
+                    <ChevronDown size={15} className="mt-0.5 shrink-0" />
+                  ) : (
+                    <ChevronRight size={15} className="mt-0.5 shrink-0" />
+                  )}
+
+                  <ArrowRightSquare
+                    size={15}
+                    className="mt-0.5 shrink-0 text-blue-500"
+                  />
+
+                  <span className="min-w-0 flex-1 break-words">
+                    {event.message}
+                  </span>
+                </button>
+
+                {isEventExpanded && (
+                  <div className="ml-9 mb-2 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-xs dark:bg-zinc-950">
+                    {event.message}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {isSending && (
+        <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-gray-500">
+          <Loader2 size={13} className="animate-spin" />
+          Working...
+        </div>
+      )}
     </div>
   );
 };

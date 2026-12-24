@@ -120,14 +120,15 @@ public sealed class AgentService(
         var repoMessages = await conversationMessageRepository.GetByConversationIdAsync(
             conversationId,
             cancellationToken);
-
+        foreach(var m  in repoMessages)
+            Console.WriteLine($"Message {m.Text ?? m.Content} Role {m.Role}");
         List<ChatMessage> history = repoMessages
             .TakeLast(MaxConversationMessages)
             .Select(message => new ChatMessage(
                 new ChatRole(message.Role),
                 message.Text ?? message.Content))
             .ToList();
-
+        
         // Append the message to conversation
         await conversationMessageRepository.AppendAsync(
             conversationId,
@@ -141,8 +142,10 @@ public sealed class AgentService(
 
         if (session.GetService<IList<ChatMessage>>() is { } threadMessages)
         {
+             Console.WriteLine("Adding messages");
             foreach (ChatMessage message in history)
             {
+               
                 threadMessages.Add(message);
             }
         }
